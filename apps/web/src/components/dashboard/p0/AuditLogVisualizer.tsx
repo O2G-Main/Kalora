@@ -56,21 +56,17 @@ export function AuditLogVisualizer({ logs, demo }: AuditLogVisualizerProps) {
             <h2 id="p0-audit-title">Audit Trail Append-Only &amp; Isolasi Tenant</h2>
           </div>
           <p>
-            F06 · Visualisasi distribusi peristiwa per peran &amp; jejak perubahan tak-terubah
+            Visualisasi distribusi peristiwa per peran &amp; jejak perubahan tak-terubah
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="p0-segment">
           {(["ALL", "OPERATOR", "TECHNICIAN", "SUPERVISOR"] as const).map((role) => (
             <button
               key={role}
               type="button"
               onClick={() => setRoleFilter(role)}
-              className={`rounded-full border px-3 py-1 text-[11px] font-medium transition ${
-                roleFilter === role
-                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--background)]"
-                  : "border-[var(--line)] bg-[var(--surface-soft)] text-[var(--muted)] hover:text-[var(--foreground)]"
-              }`}
+              className={roleFilter === role ? "active" : undefined}
             >
               {role === "ALL" ? "Semua Peran" : role}
             </button>
@@ -87,7 +83,7 @@ export function AuditLogVisualizer({ logs, demo }: AuditLogVisualizerProps) {
         <div className="grid gap-5 lg:grid-cols-[0.8fr_1.2fr]">
           {/* Left: Visual BarChart by Role + Tenant Isolation Card */}
           <div className="flex flex-col gap-3">
-            <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface-soft)] p-4">
+            <div className="rounded-[18px_4px_18px_4px] border border-[var(--line)] bg-[var(--surface-soft)] p-4">
               <div className="flex items-center justify-between text-xs font-semibold">
                 <span>Distribusi Event per Peran</span>
                 <span className="text-[var(--muted)]">{logs.length} Event</span>
@@ -109,10 +105,11 @@ export function AuditLogVisualizer({ logs, demo }: AuditLogVisualizerProps) {
                       tickLine={false}
                     />
                     <Tooltip
+                      cursor={{ fill: "var(--surface-soft)", opacity: 0.55 }}
                       contentStyle={{
                         background: "var(--surface-solid)",
                         border: "1px solid var(--line)",
-                        borderRadius: "10px",
+                        borderRadius: "12px 3px 12px 3px",
                         fontSize: "12px",
                       }}
                     />
@@ -126,7 +123,7 @@ export function AuditLogVisualizer({ logs, demo }: AuditLogVisualizerProps) {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-[var(--line)] bg-[var(--platen-frame)] p-4 text-xs">
+            <div className="rounded-[18px_4px_18px_4px] border border-[var(--line)] bg-[var(--platen-frame)] p-4 text-xs">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 font-semibold">
                   <Building2 className="h-4 w-4 text-[var(--accent)]" />
@@ -135,11 +132,11 @@ export function AuditLogVisualizer({ logs, demo }: AuditLogVisualizerProps) {
                 <span className="status-tag status-good">ROBRIES-SBY-01</span>
               </div>
               <div className="mt-3 grid grid-cols-2 gap-2">
-                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-solid)] p-2.5">
+                <div className="rounded-[14px_3px_14px_3px] border border-[var(--line)] bg-[var(--surface-solid)] p-2.5">
                   <span className="text-[10px] text-[var(--muted)]">Kebijakan Ledger</span>
                   <div className="mt-0.5 font-semibold">Append-Only</div>
                 </div>
-                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-solid)] p-2.5">
+                <div className="rounded-[14px_3px_14px_3px] border border-[var(--line)] bg-[var(--surface-solid)] p-2.5">
                   <span className="text-[10px] text-[var(--muted)]">Akses Lintas Tenant</span>
                   <div className="mt-0.5 font-semibold text-[var(--good-text)]">Ditolak</div>
                 </div>
@@ -152,7 +149,7 @@ export function AuditLogVisualizer({ logs, demo }: AuditLogVisualizerProps) {
             {filtered.map((entry) => (
               <article
                 key={entry.id}
-                className="relative rounded-2xl border border-[var(--line)] bg-[var(--platen-frame)] p-3.5"
+                className="relative rounded-[18px_4px_18px_4px] border border-[var(--line)] bg-[var(--platen-frame)] p-3.5"
               >
                 <span
                   className="absolute top-5 -left-[17px] h-2.5 w-2.5 rounded-full border-2 border-[var(--surface-solid)] bg-[var(--accent)]"
@@ -171,7 +168,7 @@ export function AuditLogVisualizer({ logs, demo }: AuditLogVisualizerProps) {
                   </span>
                 </div>
 
-                <div className="mt-2.5 grid items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-solid)] p-2 text-xs sm:grid-cols-[1fr_auto_1fr]">
+                <div className="mt-2.5 grid items-center gap-2 rounded-[14px_3px_14px_3px] border border-[var(--line)] bg-[var(--surface-solid)] p-2 text-xs sm:grid-cols-[1fr_auto_1fr]">
                   <div className="truncate rounded-lg bg-[var(--surface-soft)] px-2.5 py-1 font-mono text-[11px] text-[var(--muted)]">
                     {entry.oldValue}
                   </div>

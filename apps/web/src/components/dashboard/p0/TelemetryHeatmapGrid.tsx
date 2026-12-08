@@ -184,7 +184,7 @@ export function TelemetryHeatmapGrid({
 
       {/* Heatmap 4-8 Zones + Mini dT/dt Sparkline */}
       <div className="grid gap-4 lg:grid-cols-[1.25fr_1fr]">
-        <div className="rounded-2xl border border-[var(--line)] bg-[var(--platen-frame)] p-3">
+        <div className="rounded-[18px_4px_18px_4px] border border-[var(--line)] bg-[var(--platen-frame)] p-3">
           <div
             className={`grid gap-2.5 ${
               zoneCount === 8 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2"
@@ -237,7 +237,7 @@ export function TelemetryHeatmapGrid({
         </div>
 
         {/* Mini LineChart dT/dt per zona */}
-        <div className="flex flex-col justify-between rounded-2xl border border-[var(--line)] bg-[var(--surface-soft)] p-3.5">
+        <div className="flex flex-col justify-between rounded-[18px_4px_18px_4px] border border-[var(--line)] bg-[var(--surface-soft)] p-3.5">
           <div className="flex items-start justify-between gap-2">
             <div>
               <span className="text-xs font-semibold text-[var(--muted)]">
@@ -288,7 +288,7 @@ export function TelemetryHeatmapGrid({
                     contentStyle={{
                       background: "var(--surface-solid)",
                       border: "1px solid var(--line)",
-                      borderRadius: "10px",
+                      borderRadius: "12px 3px 12px 3px",
                       fontSize: "12px",
                     }}
                   />

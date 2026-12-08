@@ -70,7 +70,7 @@ export function ContextGraphLineage({ nodes, demo }: ContextGraphLineageProps) {
               <button
                 type="button"
                 onClick={() => setSelectedId(node.id)}
-                className={`flex w-full min-w-[180px] flex-col justify-between rounded-2xl border p-3.5 text-left transition lg:h-full ${
+                className={`flex w-full min-w-[180px] flex-col justify-between rounded-[18px_4px_18px_4px] border p-3.5 text-left transition lg:h-full ${
                   isSelected
                     ? "border-[var(--accent)] bg-[var(--surface-soft)] ring-1 ring-[var(--accent)]"
                     : "border-[var(--line)] bg-[var(--platen-frame)] hover:border-[var(--accent)]"
@@ -123,7 +123,7 @@ export function ContextGraphLineage({ nodes, demo }: ContextGraphLineageProps) {
 
       {/* Visual Stage Completion Chart + Selected Node Provenance */}
       <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
-        <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface-soft)] p-4">
+        <div className="rounded-[18px_4px_18px_4px] border border-[var(--line)] bg-[var(--surface-soft)] p-4">
           <div className="flex items-center justify-between text-xs font-semibold">
             <span>Kesiapan Tiap Tahap Lineage (%)</span>
             <span className="text-[var(--muted)]">Menuju CarbonPassport</span>
@@ -147,7 +147,7 @@ export function ContextGraphLineage({ nodes, demo }: ContextGraphLineageProps) {
                   contentStyle={{
                     background: "var(--surface-solid)",
                     border: "1px solid var(--line)",
-                    borderRadius: "10px",
+                    borderRadius: "12px 3px 12px 3px",
                     fontSize: "12px",
                   }}
                 />
@@ -162,7 +162,7 @@ export function ContextGraphLineage({ nodes, demo }: ContextGraphLineageProps) {
         </div>
 
         {selectedNode && (
-          <div className="flex flex-col justify-between rounded-2xl border border-[var(--line)] bg-[var(--surface-soft)] p-4">
+          <div className="flex flex-col justify-between rounded-[18px_4px_18px_4px] border border-[var(--line)] bg-[var(--surface-soft)] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 text-[var(--accent)]" />
@@ -179,7 +179,7 @@ export function ContextGraphLineage({ nodes, demo }: ContextGraphLineageProps) {
               {selectedNode.metrics.map((metric) => (
                 <div
                   key={metric.label}
-                  className="rounded-xl border border-[var(--line)] bg-[var(--surface-solid)] px-3 py-2"
+                  className="rounded-[14px_3px_14px_3px] border border-[var(--line)] bg-[var(--surface-solid)] px-3 py-2"
                 >
                   <span className="text-[10px] text-[var(--muted)]">{metric.label}</span>
                   <div className="mt-0.5 text-sm font-semibold tabular-nums">

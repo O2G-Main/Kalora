@@ -106,7 +106,7 @@ export function GatewayHealthCard({
     <section className="panel flex flex-col gap-4" aria-labelledby="p0-gateway-title">
       <div className="section-head flex-wrap">
         <div className="flex items-start gap-3">
-          <div className="relative mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--surface-soft)]">
+          <div className="relative mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[14px_3px_14px_3px] border border-[var(--line)] bg-[var(--surface-soft)]">
             <Cpu className="h-4 w-4 text-[var(--accent)]" />
             <span className="absolute -top-1 -right-1 flex h-3 w-3">
               <span
@@ -131,7 +131,7 @@ export function GatewayHealthCard({
       {/* Visual Split: Donut Buffer Gauge + AreaChart Packet Buffer */}
       <div className="grid gap-3 sm:grid-cols-[0.42fr_0.58fr]">
         {/* Donut Gauge LittleFS */}
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--surface-soft)] p-3">
+        <div className="flex flex-col items-center justify-center rounded-[18px_4px_18px_4px] border border-[var(--line)] bg-[var(--surface-soft)] p-3">
           <div className="relative h-28 w-28">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
@@ -165,7 +165,7 @@ export function GatewayHealthCard({
         </div>
 
         {/* AreaChart Antrean Paket (seq - ack_seq) */}
-        <div className="flex flex-col justify-between rounded-2xl border border-[var(--line)] bg-[var(--platen-frame)] p-3">
+        <div className="flex flex-col justify-between rounded-[18px_4px_18px_4px] border border-[var(--line)] bg-[var(--platen-frame)] p-3">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold">Antrean Store-and-Forward</span>
             <span className="font-mono text-[10px] text-[var(--muted)]">
@@ -186,7 +186,7 @@ export function GatewayHealthCard({
                     contentStyle={{
                       background: "var(--surface-solid)",
                       border: "1px solid var(--line)",
-                      borderRadius: "10px",
+                      borderRadius: "12px 3px 12px 3px",
                       fontSize: "11px",
                     }}
                   />
@@ -222,7 +222,7 @@ export function GatewayHealthCard({
       </div>
 
       {(gateway.isStale || effectiveStatus === "OFFLINE") && demo && (
-        <div className="flex items-center gap-2 rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+        <div className="flex items-center gap-2 rounded-[14px_3px_14px_3px] border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>
             Stale ({gateway.staleSeconds} dtk): paket aman di LittleFS untuk re-sync `seq/ack_seq`.

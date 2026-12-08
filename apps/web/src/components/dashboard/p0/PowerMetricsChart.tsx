@@ -93,19 +93,19 @@ export function PowerMetricsChart({
 
       {/* KPI Strip */}
       <div className="grid grid-cols-3 gap-2.5">
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] p-3">
+        <div className="rounded-[14px_3px_14px_3px] border border-[var(--line)] bg-[var(--surface-soft)] p-3">
           <span className="text-[11px] text-[var(--muted)]">Total Daya Aktif</span>
           <div className="mt-1 text-xl font-semibold tabular-nums">
             {demo ? `${totalPowerKw.toFixed(2)} kW` : "—"}
           </div>
         </div>
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] p-3">
+        <div className="rounded-[14px_3px_14px_3px] border border-[var(--line)] bg-[var(--surface-soft)] p-3">
           <span className="text-[11px] text-[var(--muted)]">Energi Siklus</span>
           <div className="mt-1 text-xl font-semibold tabular-nums">
             {demo ? `${cycleEnergyKwh.toFixed(2)} kWh` : "—"}
           </div>
         </div>
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] p-3">
+        <div className="rounded-[14px_3px_14px_3px] border border-[var(--line)] bg-[var(--surface-soft)] p-3">
           <span className="text-[11px] text-[var(--muted)]">Rata-rata PF</span>
           <div
             className={`mt-1 text-xl font-semibold tabular-nums ${
@@ -118,7 +118,7 @@ export function PowerMetricsChart({
       </div>
 
       {/* Recharts Visualization */}
-      <div className="h-52 w-full rounded-xl border border-[var(--line)] bg-[var(--platen-frame)] p-2.5">
+      <div className="h-52 w-full rounded-[14px_3px_14px_3px] border border-[var(--line)] bg-[var(--platen-frame)] p-2.5">
         {demo ? (
           <ResponsiveContainer width="100%" height="100%">
             {chartType === "bar" ? (
@@ -136,15 +136,16 @@ export function PowerMetricsChart({
                   tickLine={false}
                 />
                 <Tooltip
+                  cursor={{ fill: "var(--surface-soft)", opacity: 0.55 }}
                   contentStyle={{
                     background: "var(--surface-solid)",
                     border: "1px solid var(--line)",
-                    borderRadius: "10px",
+                    borderRadius: "12px 3px 12px 3px",
                     fontSize: "12px",
                   }}
                 />
-                <Bar dataKey="powerKw" name="Daya (kW)" fill="var(--accent)" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="current" name="Arus (A)" fill="var(--track-fill)" radius={[6, 6, 0, 0]} />
+                {/* Daya dan arus beda satuan; arus sudah ada di kartu feeder, jadi grafik hanya memuat kW. */}
+                <Bar dataKey="powerKw" name="Daya (kW)" fill="var(--accent)" radius={[6, 6, 0, 0]} maxBarSize={44} />
               </BarChart>
             ) : (
               <LineChart data={history} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}>
@@ -161,10 +162,11 @@ export function PowerMetricsChart({
                   tickLine={false}
                 />
                 <Tooltip
+                  cursor={{ stroke: "var(--line)" }}
                   contentStyle={{
                     background: "var(--surface-solid)",
                     border: "1px solid var(--line)",
-                    borderRadius: "10px",
+                    borderRadius: "12px 3px 12px 3px",
                     fontSize: "12px",
                   }}
                 />
@@ -201,7 +203,7 @@ export function PowerMetricsChart({
           return (
             <div
               key={p.phase}
-              className={`rounded-xl border p-2.5 text-xs ${
+              className={`rounded-[14px_3px_14px_3px] border p-2.5 text-xs ${
                 lowPf
                   ? "border-[var(--zone-cold-border)] bg-[var(--warn-bg)] text-[var(--warn-text)]"
                   : "border-[var(--line)] bg-[var(--surface-soft)]"
@@ -225,7 +227,7 @@ export function PowerMetricsChart({
       </div>
 
       {hasLowPf && (
-        <div className="flex items-center gap-2 rounded-xl border border-[var(--zone-cold-border)] bg-[var(--warn-bg)] px-3 py-2 text-xs text-[var(--warn-text)]">
+        <div className="flex items-center gap-2 rounded-[14px_3px_14px_3px] border border-[var(--zone-cold-border)] bg-[var(--warn-bg)] px-3 py-2 text-xs text-[var(--warn-text)]">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>
             Indikasi anomali daya: PF di bawah 0,85 pada salah satu fasa — periksa SSR atau elemen pemanas.
