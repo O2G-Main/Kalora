@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type {
   AuditLogEntry,
   ContextGraphNode,
@@ -14,6 +14,27 @@ import type {
   ThermalZone,
   ZoneHealth,
 } from "@/types/kalora";
+import {
+  DEMO_EMISSION_FACTOR,
+  EQUIPMENT,
+  INITIAL_ANCHOR_MS,
+  MATERIAL_LOTS,
+  SENSORS,
+  appendCycle,
+  buildCompletedCycle,
+  demoEmissionsKg,
+  energyByPhase,
+  materialInputsFromBatch,
+  materialLabelForBatch,
+  nextCycleId,
+  seedHistory,
+  summarizeBatch,
+  zonesFromCycle,
+  type BatchRecord,
+  type CompletedCycle,
+  type DemoDataset,
+  type ZonePeakTemps,
+} from "@/lib/telemetry-history";
 
 const ZONE_POSITIONS_8 = [
   "Kiri atas depan",
@@ -32,8 +53,6 @@ const ZONE_POSITIONS_4 = [
   "Kiri bawah",
   "Kanan bawah",
 ];
-
-const INITIAL_ANCHOR_MS = Date.UTC(2026, 11, 8, 5, 52, 0);
 
 function formatClock(date: Date): string {
   return date.toLocaleTimeString("id-ID", {
@@ -289,7 +308,11 @@ const INITIAL_AUDIT_LOGS: AuditLogEntry[] = [
   },
 ];
 
-function createInitialSnapshot(zoneCount: 4 | 8 = 4, supplyMode: SupplyMode = "3-PHASE-380V"): TelemetrySnapshot {
+function createInitialSnapshot(
+  zoneCount: 4 | 8,
+  supplyMode: SupplyMode,
+  cycleId: string
+): TelemetrySnapshot {
   const zones = createInitialZones(zoneCount);
   const temps = zones.map((z) => z.temperature);
   const hottest = Math.max(...temps);
@@ -305,7 +328,7 @@ function createInitialSnapshot(zoneCount: 4 | 8 = 4, supplyMode: SupplyMode = "3
   );
 
   return {
-    cycleId: "KLR-025",
+    cycleId,
     machineId: "HP-ROBRIES-01",
     materialLabel: "HDPE 75% / PP 25%",
     phase: "CLAMPED",
@@ -348,95 +371,303 @@ export interface UseTelemetryOptions {
   sseUrl?: string;
 }
 
-export function useTelemetry({ demo, sseUrl = "/api/telemetry/stream" }: UseTelemetryOptions) {
-  const [snapshot, setSnapshot] = useState<TelemetrySnapshot>(() => createInitialSnapshot(4, "3-PHASE-380V"));
-  const [transport, setTransport] = useState<"SSE" | "SIMULATION">("SIMULATION");
-  const tickRef = useRef(0);
+interface TelemetryState {
+  snapshot: TelemetrySnapshot;
+  cycles: CompletedCycle[];
+  batches: BatchRecord[];
+}
 
-  const setZoneCount = useCallback((count: 4 | 8) => {
-    setSnapshot((prev) => {
-      const zones = createInitialZones(count);
+type TelemetryAction =
+  | { type: "zone-count"; count: 4 | 8 }
+  | { type: "supply-mode"; mode: SupplyMode }
+  | { type: "phase"; phase: MachinePhase }
+  | { type: "gateway"; status: GatewayConnectionStatus }
+  | { type: "batch"; batch: FeedstockBatch }
+  | { type: "merge"; payload: Partial<TelemetrySnapshot> }
+  | { type: "tick"; tick: number; nowMs: number };
+
+function createInitialState(): TelemetryState {
+  const { cycles, batches } = seedHistory();
+  return {
+    // The eight seeded cycles are complete; the live cycle continues after them.
+    snapshot: createInitialSnapshot(4, "3-PHASE-380V", nextCycleId(cycles)),
+    cycles,
+    batches,
+  };
+}
+
+function tickState(state: TelemetryState, tick: number, nowMs: number): TelemetryState {
+  const prev = state.snapshot;
+  const now = new Date(nowMs);
+  const timeLabel = formatClock(now);
+  const maxTempLimit = prev.activeBatch.ppRatio > 20 ? 230 : 210;
+
+  const updatedZonesRaw = prev.zones.map((zone, idx) => {
+    const drift = Math.sin(tick * 0.4 + idx) * 0.45;
+    const coldBias = idx === 2 || (prev.zoneCount === 8 && idx === 4) ? -0.15 : 0.1;
+    const nextTemp = Number(Math.max(150, Math.min(225, zone.temperature + drift + coldBias)).toFixed(1));
+    const nextDtDt = Number(((nextTemp - zone.temperature) * 2 + 0.35).toFixed(2));
+    const nextHistory = [
+      ...zone.history.slice(-11),
+      { time: timeLabel, temp: nextTemp, dTdt: nextDtDt },
+    ];
+    return {
+      ...zone,
+      temperature: nextTemp,
+      dTdt: nextDtDt,
+      history: nextHistory,
+    };
+  });
+
+  const temps = updatedZonesRaw.map((z) => z.temperature);
+  const hottest = Math.max(...temps);
+  const coldest = Math.min(...temps);
+  const deltaTMax = Number((hottest - coldest).toFixed(1));
+
+  const zones: ThermalZone[] = updatedZonesRaw.map((z) => ({
+    ...z,
+    health: classifyZoneHealth(z.temperature, hottest, maxTempLimit),
+  }));
+
+  const powerPhases = prev.powerPhases.map((p, idx) => {
+    const loadFactor = prev.phase === "OPEN" ? 0.32 : prev.phase === "COOL_TRANSFER" ? 0.18 : 1;
+    const baseKw = prev.supplyMode === "1-PHASE-LAB" ? 1.8 : idx === 1 ? 4.0 : 5.35;
+    const powerKw = Number((baseKw * loadFactor + Math.sin(tick * 0.5 + idx) * 0.18).toFixed(2));
+    const current = Number(((powerKw * 1000) / (p.voltage * p.powerFactor)).toFixed(1));
+    return {
+      ...p,
+      powerKw,
+      current,
+      energyKwh: Number((p.energyKwh + powerKw * (3 / 3600)).toFixed(3)),
+    };
+  });
+
+  const totalPowerKw = Number(powerPhases.reduce((acc, p) => acc + p.powerKw, 0).toFixed(2));
+  const cycleEnergyKwh = Number((prev.cycleEnergyKwh + totalPowerKw * (3 / 3600)).toFixed(2));
+  const avgPowerFactor = Number(
+    (powerPhases.reduce((acc, p) => acc + p.powerFactor, 0) / powerPhases.length).toFixed(2)
+  );
+
+  const nextPowerHistory: PowerHistoryPoint[] = [
+    ...prev.powerHistory.slice(-11),
+    {
+      time: timeLabel,
+      l1Kw: powerPhases[0]?.powerKw ?? 0,
+      l2Kw: powerPhases[1]?.powerKw ?? 0,
+      l3Kw: powerPhases[2]?.powerKw ?? 0,
+      totalKw: totalPowerKw,
+      avgPf: avgPowerFactor,
+    },
+  ];
+
+  const nextSeq = prev.gateway.seq + 1;
+  const nextAck =
+    prev.gateway.status === "CONNECTED"
+      ? nextSeq
+      : prev.gateway.status === "RESYNCING"
+        ? Math.min(nextSeq, prev.gateway.ackSeq + 2)
+        : prev.gateway.ackSeq;
+  const pending = Math.max(0, nextSeq - nextAck);
+
+  const dwellSeconds = prev.phase === "CLAMPED" ? prev.dwellSeconds + 3 : prev.dwellSeconds;
+  // A cycle completes when CLAMPED dwell reaches the target; the same update wraps it to OPEN,
+  // so the next tick cannot complete the same cycle twice.
+  const completes = prev.phase === "CLAMPED" && dwellSeconds >= prev.targetDwellSeconds;
+
+  let cycles = state.cycles;
+  let cycleId = prev.cycleId;
+  if (completes) {
+    const peakZoneTemps: ZonePeakTemps = {};
+    for (const zone of zones) peakZoneTemps[zone.id] = zone.temperature;
+    const completed = buildCompletedCycle({
+      id: prev.cycleId,
+      materialLabel: materialLabelForBatch(prev.activeBatch),
+      energyKwh: cycleEnergyKwh,
+      peakZoneTemps,
+      tempSeries:
+        zones.find((z) => z.id === 3)?.history.slice(-8).map((point) => Math.round(point.temp)) ??
+        state.cycles[0]?.tempSeries ??
+        [0],
+      massKg: null,
+      phase: "Selesai",
+      inputs: materialInputsFromBatch(prev.activeBatch),
+      finishedAt: `${timeLabel.replaceAll(".", ":")} WIB`,
+    });
+    cycles = appendCycle(cycles, completed);
+    cycleId = nextCycleId(cycles);
+  }
+
+  const snapshot: TelemetrySnapshot = {
+    ...prev,
+    cycleId,
+    phase: completes ? "OPEN" : prev.phase,
+    dwellSeconds: completes ? 0 : dwellSeconds,
+    zones,
+    deltaTMax,
+    hottestZoneId: zones.find((z) => z.temperature === hottest)?.id ?? 1,
+    coldestZoneId: zones.find((z) => z.temperature === coldest)?.id ?? 3,
+    powerPhases,
+    powerHistory: nextPowerHistory,
+    totalPowerKw,
+    cycleEnergyKwh: completes ? 0 : cycleEnergyKwh,
+    avgPowerFactor,
+    coreCureIndex: Number(Math.min(0.99, Math.max(0.45, 0.92 - deltaTMax * 0.012)).toFixed(2)),
+    gateway: {
+      ...prev.gateway,
+      seq: nextSeq,
+      ackSeq: nextAck,
+      pendingPackets: pending,
+      lastSeenIso: prev.gateway.status === "OFFLINE" ? prev.gateway.lastSeenIso : now.toISOString(),
+      staleSeconds: prev.gateway.status === "OFFLINE" ? prev.gateway.staleSeconds + 3 : 1,
+      isStale: prev.gateway.status === "OFFLINE",
+    },
+  };
+
+  return { ...state, snapshot, cycles };
+}
+
+function registerBatchState(state: TelemetryState, batch: FeedstockBatch): TelemetryState {
+  const prev = state.snapshot;
+  const newAudit: AuditLogEntry = {
+    id: `AUD-${Math.floor(905 + Math.random() * 90)}`,
+    timestamp: `${formatClock(new Date())} WIB`,
+    actor: "Operator Lini 01",
+    role: "OPERATOR",
+    tenantId: "ROBRIES-SBY-01",
+    action: "QR_BATCH_SCANNED",
+    entityType: "FeedstockBatch",
+    entityId: batch.id,
+    oldValue: `${prev.activeBatch.id} (${prev.activeBatch.hdpeRatio}/${prev.activeBatch.ppRatio})`,
+    newValue: `${batch.id} (${batch.hdpeRatio}/${batch.ppRatio} · ${batch.weightKg} kg)`,
+    reason:
+      batch.moistureStatus === "LEMBAP_VENTING"
+        ? "Batch terdeteksi lembap — aktifkan siklus venting uap air"
+        : "Pemindaian QR batch baru pada mesin HP-ROBRIES-01",
+    hash: `sha256:${Math.random().toString(16).slice(2, 8)}...${Math.random().toString(16).slice(2, 6)}`,
+  };
+
+  // Link the registered feedstock to the newest completed cycle so batch summaries stay reconcilable.
+  const linkedCycleId = state.cycles[0]?.id;
+  const batchId = `SIM-${batch.id}`;
+  const batches =
+    linkedCycleId && !state.batches.some((item) => item.id === batchId)
+      ? [
+          ...state.batches,
+          { id: batchId, cycleIds: [linkedCycleId], status: "SIMULATED - bukan batch produksi" as const },
+        ]
+      : state.batches;
+
+  return {
+    ...state,
+    batches,
+    snapshot: {
+      ...prev,
+      materialLabel: `HDPE ${batch.hdpeRatio}% / PP ${batch.ppRatio}%`,
+      activeBatch: batch,
+      lineage: buildLineage(batch, prev.deltaTMax, prev.cycleEnergyKwh),
+      auditLogs: [newAudit, ...prev.auditLogs],
+    },
+  };
+}
+
+function telemetryReducer(state: TelemetryState, action: TelemetryAction): TelemetryState {
+  switch (action.type) {
+    case "zone-count": {
+      const zones = createInitialZones(action.count);
       const temps = zones.map((z) => z.temperature);
       const hottest = Math.max(...temps);
       const coldest = Math.min(...temps);
       const deltaTMax = Number((hottest - coldest).toFixed(1));
       return {
-        ...prev,
-        zoneCount: count,
-        zones,
-        deltaTMax,
-        hottestZoneId: zones.find((z) => z.temperature === hottest)?.id ?? 1,
-        coldestZoneId: zones.find((z) => z.temperature === coldest)?.id ?? 3,
+        ...state,
+        snapshot: {
+          ...state.snapshot,
+          zoneCount: action.count,
+          zones,
+          deltaTMax,
+          hottestZoneId: zones.find((z) => z.temperature === hottest)?.id ?? 1,
+          coldestZoneId: zones.find((z) => z.temperature === coldest)?.id ?? 3,
+        },
       };
-    });
-  }, []);
-
-  const setSupplyMode = useCallback((mode: SupplyMode) => {
-    setSnapshot((prev) => {
-      const powerPhases = createInitialPowerPhases(mode);
+    }
+    case "supply-mode": {
+      const powerPhases = createInitialPowerPhases(action.mode);
       const totalPowerKw = Number(powerPhases.reduce((acc, p) => acc + p.powerKw, 0).toFixed(2));
       const avgPowerFactor = Number(
         (powerPhases.reduce((acc, p) => acc + p.powerFactor, 0) / powerPhases.length).toFixed(2)
       );
-      return { ...prev, supplyMode: mode, powerPhases, totalPowerKw, avgPowerFactor };
-    });
+      return {
+        ...state,
+        snapshot: {
+          ...state.snapshot,
+          supplyMode: action.mode,
+          powerPhases,
+          totalPowerKw,
+          avgPowerFactor,
+        },
+      };
+    }
+    case "phase":
+      return {
+        ...state,
+        snapshot: {
+          ...state.snapshot,
+          phase: action.phase,
+          dwellSeconds: action.phase === "OPEN" ? 0 : state.snapshot.dwellSeconds,
+        },
+      };
+    case "gateway": {
+      const prev = state.snapshot;
+      const pending = action.status === "CONNECTED" ? 0 : action.status === "RESYNCING" ? 18 : 46;
+      const ackSeq = prev.gateway.seq - pending;
+      return {
+        ...state,
+        snapshot: {
+          ...prev,
+          gateway: {
+            ...prev.gateway,
+            status: action.status,
+            ackSeq,
+            pendingPackets: pending,
+            bufferUsagePct: action.status === "CONNECTED" ? 4 : action.status === "RESYNCING" ? 28 : 64,
+            staleSeconds: action.status === "OFFLINE" ? 142 : action.status === "RESYNCING" ? 18 : 1,
+            isStale: action.status === "OFFLINE",
+          },
+        },
+      };
+    }
+    case "batch":
+      return registerBatchState(state, action.batch);
+    case "merge":
+      return { ...state, snapshot: { ...state.snapshot, ...action.payload } };
+    case "tick":
+      return tickState(state, action.tick, action.nowMs);
+  }
+}
+
+export function useTelemetry({ demo, sseUrl = "/api/telemetry/stream" }: UseTelemetryOptions) {
+  const [state, dispatch] = useReducer(telemetryReducer, undefined, createInitialState);
+  const [transport, setTransport] = useState<"SSE" | "SIMULATION">("SIMULATION");
+  const tickRef = useRef(0);
+
+  const setZoneCount = useCallback((count: 4 | 8) => {
+    dispatch({ type: "zone-count", count });
+  }, []);
+
+  const setSupplyMode = useCallback((mode: SupplyMode) => {
+    dispatch({ type: "supply-mode", mode });
   }, []);
 
   const setMachinePhase = useCallback((phase: MachinePhase) => {
-    setSnapshot((prev) => ({
-      ...prev,
-      phase,
-      dwellSeconds: phase === "OPEN" ? 0 : prev.dwellSeconds,
-    }));
+    dispatch({ type: "phase", phase });
   }, []);
 
   const simulateGatewayState = useCallback((status: GatewayConnectionStatus) => {
-    setSnapshot((prev) => {
-      const pending = status === "CONNECTED" ? 0 : status === "RESYNCING" ? 18 : 46;
-      const ackSeq = prev.gateway.seq - pending;
-      return {
-        ...prev,
-        gateway: {
-          ...prev.gateway,
-          status,
-          ackSeq,
-          pendingPackets: pending,
-          bufferUsagePct: status === "CONNECTED" ? 4 : status === "RESYNCING" ? 28 : 64,
-          staleSeconds: status === "OFFLINE" ? 142 : status === "RESYNCING" ? 18 : 1,
-          isStale: status === "OFFLINE",
-        },
-      };
-    });
+    dispatch({ type: "gateway", status });
   }, []);
 
   const registerBatch = useCallback((batch: FeedstockBatch) => {
-    setSnapshot((prev) => {
-      const newAudit: AuditLogEntry = {
-        id: `AUD-${Math.floor(905 + Math.random() * 90)}`,
-        timestamp: `${formatClock(new Date())} WIB`,
-        actor: "Operator Lini 01",
-        role: "OPERATOR",
-        tenantId: "ROBRIES-SBY-01",
-        action: "QR_BATCH_SCANNED",
-        entityType: "FeedstockBatch",
-        entityId: batch.id,
-        oldValue: `${prev.activeBatch.id} (${prev.activeBatch.hdpeRatio}/${prev.activeBatch.ppRatio})`,
-        newValue: `${batch.id} (${batch.hdpeRatio}/${batch.ppRatio} · ${batch.weightKg} kg)`,
-        reason:
-          batch.moistureStatus === "LEMBAP_VENTING"
-            ? "Batch terdeteksi lembap — aktifkan siklus venting uap air"
-            : "Pemindaian QR batch baru pada mesin HP-ROBRIES-01",
-        hash: `sha256:${Math.random().toString(16).slice(2, 8)}...${Math.random().toString(16).slice(2, 6)}`,
-      };
-
-      return {
-        ...prev,
-        materialLabel: `HDPE ${batch.hdpeRatio}% / PP ${batch.ppRatio}%`,
-        activeBatch: batch,
-        lineage: buildLineage(batch, prev.deltaTMax, prev.cycleEnergyKwh),
-        auditLogs: [newAudit, ...prev.auditLogs],
-      };
-    });
+    dispatch({ type: "batch", batch });
   }, []);
 
   useEffect(() => {
@@ -452,102 +683,7 @@ export function useTelemetry({ demo, sseUrl = "/api/telemetry/stream" }: UseTele
 
       fallbackTimer = window.setInterval(() => {
         tickRef.current += 1;
-        setSnapshot((prev) => {
-          const now = new Date();
-          const timeLabel = formatClock(now);
-          const maxTempLimit = prev.activeBatch.ppRatio > 20 ? 230 : 210;
-
-          const updatedZonesRaw = prev.zones.map((zone, idx) => {
-            const drift = Math.sin(tickRef.current * 0.4 + idx) * 0.45;
-            const coldBias = idx === 2 || (prev.zoneCount === 8 && idx === 4) ? -0.15 : 0.1;
-            const nextTemp = Number(Math.max(150, Math.min(225, zone.temperature + drift + coldBias)).toFixed(1));
-            const nextDtDt = Number(((nextTemp - zone.temperature) * 2 + 0.35).toFixed(2));
-            const nextHistory = [
-              ...zone.history.slice(-11),
-              { time: timeLabel, temp: nextTemp, dTdt: nextDtDt },
-            ];
-            return {
-              ...zone,
-              temperature: nextTemp,
-              dTdt: nextDtDt,
-              history: nextHistory,
-            };
-          });
-
-          const temps = updatedZonesRaw.map((z) => z.temperature);
-          const hottest = Math.max(...temps);
-          const coldest = Math.min(...temps);
-          const deltaTMax = Number((hottest - coldest).toFixed(1));
-
-          const zones: ThermalZone[] = updatedZonesRaw.map((z) => ({
-            ...z,
-            health: classifyZoneHealth(z.temperature, hottest, maxTempLimit),
-          }));
-
-          const powerPhases = prev.powerPhases.map((p, idx) => {
-            const loadFactor = prev.phase === "OPEN" ? 0.32 : prev.phase === "COOL_TRANSFER" ? 0.18 : 1;
-            const baseKw = prev.supplyMode === "1-PHASE-LAB" ? 1.8 : idx === 1 ? 4.0 : 5.35;
-            const powerKw = Number((baseKw * loadFactor + Math.sin(tickRef.current * 0.5 + idx) * 0.18).toFixed(2));
-            const current = Number(((powerKw * 1000) / (p.voltage * p.powerFactor)).toFixed(1));
-            return {
-              ...p,
-              powerKw,
-              current,
-              energyKwh: Number((p.energyKwh + powerKw * (3 / 3600)).toFixed(3)),
-            };
-          });
-
-          const totalPowerKw = Number(powerPhases.reduce((acc, p) => acc + p.powerKw, 0).toFixed(2));
-          const cycleEnergyKwh = Number((prev.cycleEnergyKwh + totalPowerKw * (3 / 3600)).toFixed(2));
-          const avgPowerFactor = Number(
-            (powerPhases.reduce((acc, p) => acc + p.powerFactor, 0) / powerPhases.length).toFixed(2)
-          );
-
-          const nextPowerHistory: PowerHistoryPoint[] = [
-            ...prev.powerHistory.slice(-11),
-            {
-              time: timeLabel,
-              l1Kw: powerPhases[0]?.powerKw ?? 0,
-              l2Kw: powerPhases[1]?.powerKw ?? 0,
-              l3Kw: powerPhases[2]?.powerKw ?? 0,
-              totalKw: totalPowerKw,
-              avgPf: avgPowerFactor,
-            },
-          ];
-
-          const nextSeq = prev.gateway.seq + 1;
-          const nextAck =
-            prev.gateway.status === "CONNECTED"
-              ? nextSeq
-              : prev.gateway.status === "RESYNCING"
-                ? Math.min(nextSeq, prev.gateway.ackSeq + 2)
-                : prev.gateway.ackSeq;
-          const pending = Math.max(0, nextSeq - nextAck);
-
-          return {
-            ...prev,
-            dwellSeconds: prev.phase === "CLAMPED" ? prev.dwellSeconds + 3 : prev.dwellSeconds,
-            zones,
-            deltaTMax,
-            hottestZoneId: zones.find((z) => z.temperature === hottest)?.id ?? 1,
-            coldestZoneId: zones.find((z) => z.temperature === coldest)?.id ?? 3,
-            powerPhases,
-            powerHistory: nextPowerHistory,
-            totalPowerKw,
-            cycleEnergyKwh,
-            avgPowerFactor,
-            coreCureIndex: Number(Math.min(0.99, Math.max(0.45, 0.92 - deltaTMax * 0.012)).toFixed(2)),
-            gateway: {
-              ...prev.gateway,
-              seq: nextSeq,
-              ackSeq: nextAck,
-              pendingPackets: pending,
-              lastSeenIso: prev.gateway.status === "OFFLINE" ? prev.gateway.lastSeenIso : now.toISOString(),
-              staleSeconds: prev.gateway.status === "OFFLINE" ? prev.gateway.staleSeconds + 3 : 1,
-              isStale: prev.gateway.status === "OFFLINE",
-            },
-          };
-        });
+        dispatch({ type: "tick", tick: tickRef.current, nowMs: Date.now() });
       }, 3000);
     };
 
@@ -558,7 +694,7 @@ export function useTelemetry({ demo, sseUrl = "/api/telemetry/stream" }: UseTele
         eventSource.onmessage = (event) => {
           try {
             const payload = JSON.parse(event.data) as Partial<TelemetrySnapshot>;
-            setSnapshot((prev) => ({ ...prev, ...payload }));
+            dispatch({ type: "merge", payload });
           } catch {
             // Ignore malformed SSE frame
           }
@@ -581,13 +717,56 @@ export function useTelemetry({ demo, sseUrl = "/api/telemetry/stream" }: UseTele
     };
   }, [demo, sseUrl]);
 
+  // Demo off keeps the schematic zone tiles for the existing no-data state but exposes no history.
+  const cycles = useMemo(() => (demo ? state.cycles : []), [demo, state.cycles]);
+  const batches = useMemo(() => (demo ? state.batches : []), [demo, state.batches]);
+  const cycleDetails = useMemo(() => cycles.map((cycle) => cycle.detail), [cycles]);
+  const activeCycleDetail = cycleDetails[0] ?? null;
+  const batchSummaries = useMemo(
+    () => batches.map((batch) => summarizeBatch(batch, cycles)),
+    [batches, cycles]
+  );
+  const zones = useMemo(() => zonesFromCycle(state.cycles[0]), [state.cycles]);
+  const readings = useMemo(() => state.cycles[0]?.tempSeries ?? [], [state.cycles]);
+
+  const dataset = useMemo<DemoDataset>(
+    () => ({
+      cycles,
+      cycleDetails,
+      activeCycleDetail,
+      batches,
+      batchSummaries,
+      zones,
+      readings,
+      materialLots: MATERIAL_LOTS,
+      equipment: EQUIPMENT,
+      sensors: SENSORS,
+      demoEmissionFactor: DEMO_EMISSION_FACTOR,
+    }),
+    [cycles, cycleDetails, activeCycleDetail, batches, batchSummaries, zones, readings]
+  );
+
   return {
-    snapshot,
+    snapshot: state.snapshot,
     transport: demo ? transport : ("OFFLINE" as const),
     setZoneCount,
     setSupplyMode,
     setMachinePhase,
     simulateGatewayState,
     registerBatch,
+    cycles,
+    batches,
+    activeCycleDetail,
+    cycleDetails,
+    batchSummaries,
+    zones,
+    readings,
+    materialLots: MATERIAL_LOTS,
+    equipment: EQUIPMENT,
+    sensors: SENSORS,
+    demoEmissionFactor: DEMO_EMISSION_FACTOR,
+    energyByPhase,
+    demoEmissionsKg,
+    dataset,
   };
 }

@@ -26,13 +26,15 @@ The P1/P2 navigation is a continuous-scroll interactive UI prototype with four
 destinations: Beranda, Produksi (two sub-pages: Siklus & QC with QC capture,
 and Batch & Bahan), Analisis
 (2D/3D thermal map, recommendations, energy and reports), and Pengaturan.
-All records are explicitly simulated and internally linked: eight cycles,
-three example batches, material lots, energy-phase allocations and a
-demonstration-only emission multiplier. Figures derived from those samples are
-not measurements or official factors. QC changes exist only in browser memory;
-the CSV export is labeled simulated. Batch QR publication, calibration,
-authentication, audit, physical machine control, and P0 integration are not
-implemented. The 3D platen is a schematic, not a calibrated sensor map.
+All records are explicitly simulated and internally linked: the telemetry data
+layer seeds eight completed cycles and appends a new record whenever a simulated
+cycle finishes, rather than relying on a separate fixture file. Three example
+batches, material lots, energy-phase allocations and a demonstration-only
+emission multiplier stay derived from that history. Figures derived from those
+samples are not measurements or official factors. QC changes exist only in
+browser memory; the CSV export is labeled simulated. Batch QR publication,
+calibration, authentication, audit, physical machine control, and P0 integration
+are not implemented. The 3D platen is a schematic, not a calibrated sensor map.
 The concept press in 3D has user-controlled opening/closing and eight-sample
 temperature playback for zone 3; it does not reproduce a measured machine
 cycle, duration, or material-core temperature. The overview and analysis

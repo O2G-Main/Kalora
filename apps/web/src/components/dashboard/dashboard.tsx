@@ -5,8 +5,8 @@ import dynamic from "next/dynamic";
 import type { CSSProperties } from "react";
 import { useEffect, useRef, useState } from "react";
 import { Workspaces, sections, type Section } from "./workspaces";
-import { zones, readings, cycles, coldestZone, hottestZone, spread, batchSummaries, batches, demoEmissionFactor } from "./sample-data";
 import { useTelemetry } from "../../hooks/useTelemetry";
+import type { CompletedCycle, DemoDataset, DemoZone } from "@/lib/telemetry-history";
 import { TelemetryHeatmapGrid } from "./p0/TelemetryHeatmapGrid";
 import { PowerMetricsChart } from "./p0/PowerMetricsChart";
 import { GatewayHealthCard } from "./p0/GatewayHealthCard";
@@ -16,11 +16,16 @@ import { FeedstockBatchModal } from "./p0/FeedstockBatchModal";
 
 type View = Section;
 type OutlineTransfer = { from: View; to: View; distance: number };
-const activeCycle = cycles[0];
-const hottest = hottestZone.temperature;
-const delta = spread;
-const energyCycles = cycles;
-const energyScale = Math.ceil(Math.max(...energyCycles.map((cycle) => cycle.energy)));
+// Schematic zones always come from the newest completed cycle; the demo toggle only hides history.
+function zoneMetrics(zones: DemoZone[]) {
+  if (zones.length === 0) {
+    const empty = { id: 1, temperature: 0, position: "" };
+    return { hottestZone: empty, coldestZone: empty, hottest: 0, delta: 0 };
+  }
+  const hottestZone = zones.reduce((a, b) => (b.temperature >= a.temperature ? b : a));
+  const coldestZone = zones.reduce((a, b) => (b.temperature <= a.temperature ? b : a));
+  return { hottestZone, coldestZone, hottest: hottestZone.temperature, delta: hottestZone.temperature - coldestZone.temperature };
+}
 const pagePurpose: Record<View, string> = {
   overview: "Pantau contoh pembacaan suhu, energi, dan QC dalam satu tampilan.",
   production: "Pilih siklus dan catat QC, atau telusuri batch beserta bahannya.",
@@ -137,7 +142,7 @@ function StatusTag({ children, tone }: { children: React.ReactNode; tone: "warni
   return <span className={`status-tag status-${tone}`}>{children}</span>;
 }
 
-function PlatenMap({ selected, onSelect, demo, large = false, windZone }: { selected?: number; onSelect?: (zone: number, pointer: boolean) => void; demo: boolean; large?: boolean; windZone?: number | null }) {
+function PlatenMap({ zones, coldestZone, selected, onSelect, demo, large = false, windZone }: { zones: DemoZone[]; coldestZone: DemoZone; selected?: number; onSelect?: (zone: number, pointer: boolean) => void; demo: boolean; large?: boolean; windZone?: number | null }) {
   return <div className={`platen-shell ${large ? "platen-large" : ""} ${demo ? "" : "platen-empty"}`}>
     <div className="platen-header"><span>Platen atas · 4 zona</span><span className="platen-orientation">Sisi operator ↓</span></div>
     <div className="platen-grid" role="group" aria-label="Peta suhu empat zona">
@@ -152,9 +157,9 @@ function PlatenMap({ selected, onSelect, demo, large = false, windZone }: { sele
   </div>;
 }
 
-function ThermalChart({ demo }: { demo: boolean }) {
+function ThermalChart({ demo, readings, cycleId }: { demo: boolean; readings: number[]; cycleId: string }) {
   const points = readings.map((value, index) => `${52 + index * 69},${192 - (value / 200) * 160}`).join(" ");
-  return <section className="panel chart-panel" aria-labelledby="thermal-title"><div className="section-head"><div><h2 id="thermal-title">Perubahan suhu zona 3</h2><p>{demo ? "Delapan sampel berurutan, tanpa cap waktu" : "Menunggu data sensor"}</p></div><span className="section-meta">{demo ? "Simulasi KLR-025" : "Belum ada siklus"}</span></div>
+  return <section className="panel chart-panel" aria-labelledby="thermal-title"><div className="section-head"><div><h2 id="thermal-title">Perubahan suhu zona 3</h2><p>{demo ? "Delapan sampel berurutan, tanpa cap waktu" : "Menunggu data sensor"}</p></div><span className="section-meta">{demo ? `Simulasi ${cycleId}` : "Belum ada siklus"}</span></div>
     {demo ? <div className="chart-wrap"><svg className="thermal-chart" viewBox="0 0 560 245" role="img" aria-label="Grafik simulasi suhu zona 3 naik dari 38 hingga 170 derajat Celsius dalam delapan sampel berurutan">
       {[0, 50, 100, 150, 200].map((tick) => <g key={tick}><line x1="52" y1={192 - tick / 200 * 160} x2="535" y2={192 - tick / 200 * 160} className="chart-grid" /><text x="39" y={196 - tick / 200 * 160} textAnchor="end" className="chart-tick">{tick}°</text></g>)}
       <polyline points={points} fill="none" className="chart-line" /><circle cx="535" cy={192 - (readings.at(-1)! / 200) * 160} r="4" className="chart-end" />
@@ -163,21 +168,21 @@ function ThermalChart({ demo }: { demo: boolean }) {
   </section>;
 }
 
-function EnergyChart({ demo, qc }: { demo: boolean; qc: Record<string, string> }) {
+function EnergyChart({ demo, qc, cycles, activeCycleId, energyScale }: { demo: boolean; qc: Record<string, string>; cycles: CompletedCycle[]; activeCycleId: string; energyScale: number }) {
   return <section className="panel energy-panel" aria-labelledby="energy-title">
-    <div className="section-head"><div><h2 id="energy-title">Energi per siklus</h2><p>{demo ? `${energyCycles.length} siklus simulasi · kWh` : "Menunggu data meter"}</p></div><span className="section-meta">{demo ? `0–${energyScale} kWh` : "Belum ada siklus"}</span></div>
+    <div className="section-head"><div><h2 id="energy-title">Energi per siklus</h2><p>{demo ? `${cycles.length} siklus simulasi · kWh` : "Menunggu data meter"}</p></div><span className="section-meta">{demo ? `0–${energyScale} kWh` : "Belum ada siklus"}</span></div>
     {demo ? <div className="energy-bars">
-      {energyCycles.map((cycle) => <div className="energy-row" key={cycle.id}>
-        <span className="energy-id">{cycle.id}<small>{cycle.material}</small></span>
-        <div className="energy-track" role="meter" aria-label={`Energi ${cycle.id}`} aria-valuemin={0} aria-valuemax={energyScale} aria-valuenow={cycle.energy}><span className={cycle.id === activeCycle.id ? "energy-current" : ""} style={{ width: `${cycle.energy / energyScale * 100}%` }} /></div>
-        <strong>{cycle.energy.toFixed(1).replace(".", ",")}</strong>
+      {cycles.map((cycle) => <div className="energy-row" key={cycle.id}>
+        <span className="energy-id">{cycle.id}<small>{cycle.materialLabel}</small></span>
+        <div className="energy-track" role="meter" aria-label={`Energi ${cycle.id}`} aria-valuemin={0} aria-valuemax={energyScale} aria-valuenow={cycle.energyKwh}><span className={cycle.id === activeCycleId ? "energy-current" : ""} style={{ width: `${cycle.energyKwh / energyScale * 100}%` }} /></div>
+        <strong>{cycle.energyKwh.toFixed(1).replace(".", ",")}</strong>
         <StatusTag tone={(qc[cycle.id] ?? cycle.quality).startsWith("Lolos") ? "good" : "hold"}>{(qc[cycle.id] ?? cycle.quality).split(":")[0]}</StatusTag>
       </div>)}
     </div> : <div className="chart-empty"><span>Belum ada riwayat energi.</span><small>Data muncul setelah meter dan gateway terhubung.</small></div>}
   </section>;
 }
 
-function ZoneSpreadChart({ demo, selected }: { demo: boolean; selected: number }) {
+function ZoneSpreadChart({ demo, selected, zones, hottest, delta }: { demo: boolean; selected: number; zones: DemoZone[]; hottest: number; delta: number }) {
   const scale = Math.max(delta, 1);
   return <section className="panel spread-panel" aria-labelledby="spread-title">
     <div className="section-head"><div><h2 id="spread-title">Selisih antar zona</h2><p>Dibanding zona terpanas · °C</p></div><span className="section-meta">{demo ? `0–${delta} °C` : "Belum ada data"}</span></div>
@@ -191,8 +196,13 @@ function ZoneSpreadChart({ demo, selected }: { demo: boolean; selected: number }
   </section>;
 }
 
-function Overview({ demo, navigate, onZoneSelect, qc }: { demo: boolean; navigate: (view: View, tab: string) => void; onZoneSelect: (zone: number, pointer: boolean) => void; qc: Record<string, string> }) {
-  const currentQc = qc[activeCycle.id] ?? activeCycle.quality;
+function Overview({ demo, data, coldestZone, hottestZone, hottest, delta, activeCycle, energyScale, readings, navigate, onZoneSelect, qc }: {
+  demo: boolean; data: DemoDataset; coldestZone: DemoZone; hottestZone: DemoZone; hottest: number; delta: number;
+  activeCycle: CompletedCycle | null; energyScale: number; readings: number[];
+  navigate: (view: View, tab: string) => void; onZoneSelect: (zone: number, pointer: boolean) => void; qc: Record<string, string>;
+}) {
+  const { cycles, batches, batchSummaries, demoEmissionFactor, zones } = data;
+  const currentQc = activeCycle ? qc[activeCycle.id] ?? activeCycle.quality : "";
   const completeBatch = batchSummaries.find((summary) => summary.secKwhPerKg !== null && batches.find((batch) => batch.id === summary.batchId)?.cycleIds.every((id) => {
     const cycle = cycles.find((row) => row.id === id);
     return cycle && (qc[id] ?? cycle.quality).startsWith("Lolos");
@@ -202,37 +212,41 @@ function Overview({ demo, navigate, onZoneSelect, qc }: { demo: boolean; navigat
       <div className="control-top">
         <section className="panel overview-map" aria-labelledby="map-title">
           <div className="section-head"><div><h2 id="map-title">Peta panas platen</h2><p>Sentuh zona untuk melihat detail</p></div><span className="section-meta">{demo ? "4 sensor · °C" : "Menunggu sensor"}</span></div>
-          <PlatenMap demo={demo} selected={demo ? coldestZone.id : undefined} onSelect={onZoneSelect} />
+          <PlatenMap zones={zones} coldestZone={coldestZone} demo={demo} selected={demo ? coldestZone.id : undefined} onSelect={onZoneSelect} />
           {demo && <div className="map-key"><span><i className="key-normal" />Zona lain</span><span><i className="key-cold" />Perlu diperiksa</span></div>}
         </section>
         <section className="signal-panel" aria-labelledby="signal-title">
-          <div className="signal-header"><span>{demo ? `${activeCycle.id} · ${activeCycle.material}` : "Belum ada siklus"}</span><StatusTag tone={!demo ? "neutral" : currentQc.startsWith("Lolos") ? "good" : "hold"}>{demo ? `QC: ${currentQc.split(":")[0]}` : "Offline"}</StatusTag></div>
+          <div className="signal-header"><span>{demo && activeCycle ? `${activeCycle.id} · ${activeCycle.materialLabel}` : "Belum ada siklus"}</span><StatusTag tone={!demo ? "neutral" : currentQc.startsWith("Lolos") ? "good" : "hold"}>{demo ? `QC: ${currentQc.split(":")[0]}` : "Offline"}</StatusTag></div>
           <h2 id="signal-title">{demo ? `Periksa zona ${coldestZone.id}` : "Menunggu mesin"}</h2>
           <p className="signal-summary">{demo ? "Selisih suhu pada contoh siklus. Verifikasi pembacaan sensor sesuai SOP sebelum keputusan QC." : "Hubungkan gateway dan sensor untuk menampilkan pembacaan."}</p>
           <div className="signal-value"><span>Selisih antar zona</span><strong>{demo ? `${delta}°C` : "—"}</strong>{!demo && <small>Belum ada pembacaan</small>}</div>
           {demo && <div className="signal-range" role="img" aria-label={`Rentang suhu ${coldestZone.temperature} sampai ${hottest} derajat Celsius`}><div className="signal-range-track"><i /><i /></div><div className="signal-range-labels"><span>{coldestZone.temperature}° · Z{coldestZone.id}</span><span>{hottest}° · Z{hottestZone.id}</span></div></div>}
-          <div className="signal-meta"><div><span>Suhu sensor Z{coldestZone.id}</span><strong>{demo ? `${coldestZone.temperature} °C` : "—"}</strong></div><div><span>Energi contoh</span><strong>{demo ? `${activeCycle.energy.toFixed(1).replace(".", ",")} kWh` : "—"}</strong></div></div>
+          <div className="signal-meta"><div><span>Suhu sensor Z{coldestZone.id}</span><strong>{demo ? `${coldestZone.temperature} °C` : "—"}</strong></div><div><span>Energi contoh</span><strong>{demo && activeCycle ? `${activeCycle.energyKwh.toFixed(1).replace(".", ",")} kWh` : "—"}</strong></div></div>
           <button className="signal-action" type="button" onClick={() => navigate("production", "Siklus & QC")}>Lihat produksi <Icon name="arrow" size={18} /></button>
         </section>
       </div>
       <div className="control-charts">
-        <ThermalChart demo={demo} />
-        <EnergyChart demo={demo} qc={qc} />
+        <ThermalChart demo={demo} readings={readings} cycleId={activeCycle?.id ?? "KLR-025"} />
+        <EnergyChart demo={demo} qc={qc} cycles={cycles} activeCycleId={activeCycle?.id ?? ""} energyScale={energyScale} />
       </div>
       {demo && <section className="overview-facts" aria-label="Konteks data contoh"><div><span>Suhu tertinggi</span><strong>Z{hottestZone.id} · {hottest} °C</strong></div><div><span>Zona terdingin</span><strong>Z{coldestZone.id} · {coldestZone.temperature} °C</strong></div><div><span>QC pada {cycles.length} siklus contoh</span><strong>{cycles.filter((cycle) => (qc[cycle.id] ?? cycle.quality).startsWith("Lolos")).length} lolos · {cycles.filter((cycle) => (qc[cycle.id] ?? cycle.quality).startsWith("Tahan")).length} tahan · {cycles.filter((cycle) => (qc[cycle.id] ?? cycle.quality).startsWith("Tolak")).length} tolak</strong></div><div><span>Data yang ditinjau</span><strong>Energi, suhu, QC, material</strong></div></section>}
-      {demo && <div className="feature-columns"><section className="panel feature-panel"><div className="section-head"><div><h2>Batch yang bisa ditelusuri</h2><p>{batches.length} batch contoh · tidak dipublikasikan</p></div></div><div className="feature-rows"><div className="feature-row"><span>Batch dengan massa lengkap & QC lolos</span><strong>{completeBatch ? completeBatch.batchId : "Tidak ada"}</strong></div><div className="feature-row"><span>Energi per kg hasil baik, batch tersebut</span><strong>{completeBatch?.secKwhPerKg != null ? `${completeBatch.secKwhPerKg.toLocaleString("id-ID", { maximumFractionDigits: 2 })} kWh/kg` : "Tidak dihitung"}</strong></div></div><button className="feature-button" onClick={() => navigate("production", "Batch & Bahan")}>Telusuri batch contoh</button></section><section className="panel feature-panel"><div className="section-head"><div><h2>Dampak energi</h2><p>Perhitungan ilustratif, bukan laporan resmi</p></div></div><div className="feature-rows"><div className="feature-row"><span>Total {cycles.length} siklus contoh</span><strong>{cycles.reduce((sum, cycle) => sum + cycle.energy, 0).toLocaleString("id-ID", { maximumFractionDigits: 1 })} kWh</strong></div><div className="feature-row"><span>Faktor emisi ilustratif</span><strong>{demoEmissionFactor.kgCo2ePerKwh.toLocaleString("id-ID")} kg CO₂e/kWh</strong></div></div><button className="feature-button" onClick={() => navigate("analysis", "Energi & laporan")}>Lihat perhitungan energi</button></section></div>}
+      {demo && <div className="feature-columns"><section className="panel feature-panel"><div className="section-head"><div><h2>Batch yang bisa ditelusuri</h2><p>{batches.length} batch contoh · tidak dipublikasikan</p></div></div><div className="feature-rows"><div className="feature-row"><span>Batch dengan massa lengkap & QC lolos</span><strong>{completeBatch ? completeBatch.batchId : "Tidak ada"}</strong></div><div className="feature-row"><span>Energi per kg hasil baik, batch tersebut</span><strong>{completeBatch?.secKwhPerKg != null ? `${completeBatch.secKwhPerKg.toLocaleString("id-ID", { maximumFractionDigits: 2 })} kWh/kg` : "Tidak dihitung"}</strong></div></div><button className="feature-button" onClick={() => navigate("production", "Batch & Bahan")}>Telusuri batch contoh</button></section><section className="panel feature-panel"><div className="section-head"><div><h2>Dampak energi</h2><p>Perhitungan ilustratif, bukan laporan resmi</p></div></div><div className="feature-rows"><div className="feature-row"><span>Total {cycles.length} siklus contoh</span><strong>{cycles.reduce((sum, cycle) => sum + cycle.energyKwh, 0).toLocaleString("id-ID", { maximumFractionDigits: 1 })} kWh</strong></div><div className="feature-row"><span>Faktor emisi ilustratif</span><strong>{demoEmissionFactor.kgCo2ePerKwh.toLocaleString("id-ID")} kg CO₂e/kWh</strong></div></div><button className="feature-button" onClick={() => navigate("analysis", "Energi & laporan")}>Lihat perhitungan energi</button></section></div>}
       <p className="control-disclaimer">Panel prototipe; pembacaan simulasi bukan data mesin. Keputusan proses dan keselamatan tetap mengikuti SOP serta inspeksi QC.</p>
     </div>
   );
 }
 
-function PlatenDetail({ demo, selected, onSelect, windZone }: { demo: boolean; selected: number; onSelect: (zone: number) => void; windZone: number | null }) {
-  const zone = zones.find((item) => item.id === selected)!;
+function PlatenDetail({ demo, data, coldestZone, hottest, delta, selected, onSelect, windZone }: {
+  demo: boolean; data: DemoDataset; coldestZone: DemoZone; hottest: number; delta: number;
+  selected: number; onSelect: (zone: number) => void; windZone: number | null;
+}) {
+  const { zones, cycles } = data;
+  const zone = zones.find((item) => item.id === selected) ?? zones[0];
   return <div className="view-content" key={`platen-${demo}`}>
     <div className="platen-detail-grid">
       <section className="panel platen-main" aria-labelledby="platen-title">
         <div className="section-head"><div><h2 id="platen-title">Platen atas</h2><p>Pilih zona untuk membandingkan suhu</p></div><span className="section-meta">{demo ? "4 sensor · °C" : "Menunggu sensor"}</span></div>
-        <PlatenMap demo={demo} large selected={selected} onSelect={onSelect} windZone={windZone} />
+        <PlatenMap zones={zones} coldestZone={coldestZone} demo={demo} large selected={selected} onSelect={onSelect} windZone={windZone} />
       </section>
       <section className="panel zone-detail" aria-labelledby="zone-title">
         <div className="section-head"><div><h2 id="zone-title">Zona {selected}</h2><p>{zone.position} · platen atas</p></div><StatusTag tone={!demo || selected !== coldestZone.id ? "neutral" : "hold"}>{!demo ? "Offline" : selected === coldestZone.id ? "Periksa" : "Zona lain"}</StatusTag></div>
@@ -241,7 +255,7 @@ function PlatenDetail({ demo, selected, onSelect, windZone }: { demo: boolean; s
         <div className="zone-note">{demo ? selected === coldestZone.id ? "Verifikasi pembacaan zona ini sesuai SOP sebelum QC." : "Belum ada ambang tervalidasi untuk menyimpulkan kondisi zona." : "Menunggu data dari gateway dan sensor platen."}</div>
       </section>
     </div>
-    <div className="detail-grid"><ThermalChart demo={demo} /><ZoneSpreadChart demo={demo} selected={selected} /></div>
+    <div className="detail-grid"><ThermalChart demo={demo} readings={data.readings} cycleId={cycles[0]?.id ?? "KLR-025"} /><ZoneSpreadChart demo={demo} selected={selected} zones={zones} hottest={hottest} delta={delta} /></div>
     <p className="control-disclaimer">Peta dan batas contoh belum terkalibrasi. Selalu ikuti SOP mesin untuk keselamatan proses.</p>
   </div>;
 }
@@ -250,13 +264,17 @@ export function Dashboard() {
   const [view, setView] = useState<View>("overview");
   const [tab, setTab] = useState<string>(sections.overview.tabs[0]);
   const [mapMode, setMapMode] = useState<"2D" | "3D">("2D");
-  const [selectedCycle, setSelectedCycle] = useState(activeCycle.id);
   const [qc, setQc] = useState<Record<string, string>>({});
 
   const [demo, setDemo] = useState(true);
-  const { snapshot, setZoneCount, setSupplyMode, setMachinePhase, simulateGatewayState, registerBatch } = useTelemetry({ demo });
+  const { snapshot, setZoneCount, setSupplyMode, setMachinePhase, simulateGatewayState, registerBatch, dataset } = useTelemetry({ demo });
+  const { cycles, zones, readings } = dataset;
+  const { hottestZone, coldestZone, hottest, delta } = zoneMetrics(zones);
+  const activeCycle = cycles[0] ?? null;
+  const energyScale = Math.ceil(Math.max(...cycles.map((cycle) => cycle.energyKwh), 1));
+  const [selectedCycle, setSelectedCycle] = useState(() => activeCycle?.id ?? "KLR-025");
   const [qrOpen, setQrOpen] = useState(false);
-  const [selectedZone, setSelectedZone] = useState(coldestZone.id);
+  const [selectedZone, setSelectedZone] = useState(() => coldestZone.id);
   const [windZone, setWindZone] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => {
@@ -363,10 +381,10 @@ export function Dashboard() {
         <main className="main-content" id="konten">
           {/* Sub-pages are titled by their own section heading, so the section label is not repeated here. */}
           {(view === "overview" || view === "settings") && <div className="page-heading"><div><h1>{view === "overview" ? "Pusat kendali" : sections[view].label}</h1><p>{demo ? `Simulasi · ${tabPurpose[tab] ?? pagePurpose[view]}` : "Mesin belum terhubung. Aktifkan simulasi untuk melihat contoh alur dan data."}</p></div></div>}
-          {view === "overview" ? <Overview demo={demo} navigate={goTo} onZoneSelect={openZone} qc={qc} /> : <div className="view-content">
-            {view === "analysis" && tab === "Peta suhu" && demo && <section id="peta-suhu" className="content-section"><div className="content-heading"><h1>Peta suhu · KLR-025</h1><p>Cuplikan zona dari siklus contoh KLR-025. Model 3D adalah konsep, bukan alat kendali.</p></div><div className="map-mode" role="group" aria-label="Tampilan peta suhu"><button type="button" className={mapMode === "2D" ? "active" : ""} aria-pressed={mapMode === "2D"} onClick={() => setMapMode("2D")}>2D</button><button type="button" className={mapMode === "3D" ? "active" : ""} aria-pressed={mapMode === "3D"} onClick={() => setMapMode("3D")}>3D</button></div>{mapMode === "2D" ? <PlatenDetail demo={demo} selected={selectedZone} onSelect={setSelectedZone} windZone={windZone} /> : <div className="platen-detail-grid scene-layout"><section className="panel"><div className="section-head"><div><h2>Model press 3D</h2><p>Konsep empat zona. Ukuran dan posisi sensor fisik belum divalidasi.</p></div></div><Platen3D temperatures={zones.map((zone) => zone.temperature)} selected={selectedZone} onSelect={setSelectedZone} /></section><div className="scene-evidence"><section className="panel scene-readout"><div className="section-head"><div><h2>Zona {selectedZone}</h2><p>{zones[selectedZone - 1].position} · contoh sensor tepi</p></div></div><div className="zone-primary"><span>Suhu cuplikan akhir (S8)</span><strong>{zones[selectedZone - 1].temperature} °C</strong></div><div className="zone-readout"><span>Selisih pada cuplikan akhir</span><strong>{hottest - zones[selectedZone - 1].temperature} °C</strong></div><p className="feature-notice">Belum ada ukuran platen, posisi probe, atau pengukuran suhu inti. Gunakan tampilan ini hanya untuk menelusuri contoh.</p></section><ZoneSpreadChart demo={demo} selected={selectedZone} /></div></div>}</section>}
+          {view === "overview" ? <Overview demo={demo} data={dataset} coldestZone={coldestZone} hottestZone={hottestZone} hottest={hottest} delta={delta} activeCycle={activeCycle} energyScale={energyScale} readings={readings} navigate={goTo} onZoneSelect={openZone} qc={qc} /> : <div className="view-content">
+            {view === "analysis" && tab === "Peta suhu" && demo && <section id="peta-suhu" className="content-section"><div className="content-heading"><h1>Peta suhu · {activeCycle?.id ?? "KLR-025"}</h1><p>Cuplikan zona dari siklus contoh {activeCycle?.id ?? "KLR-025"}. Model 3D adalah konsep, bukan alat kendali.</p></div><div className="map-mode" role="group" aria-label="Tampilan peta suhu"><button type="button" className={mapMode === "2D" ? "active" : ""} aria-pressed={mapMode === "2D"} onClick={() => setMapMode("2D")}>2D</button><button type="button" className={mapMode === "3D" ? "active" : ""} aria-pressed={mapMode === "3D"} onClick={() => setMapMode("3D")}>3D</button></div>{mapMode === "2D" ? <PlatenDetail demo={demo} data={dataset} coldestZone={coldestZone} hottest={hottest} delta={delta} selected={selectedZone} onSelect={setSelectedZone} windZone={windZone} /> : <div className="platen-detail-grid scene-layout"><section className="panel"><div className="section-head"><div><h2>Model press 3D</h2><p>Konsep empat zona. Ukuran dan posisi sensor fisik belum divalidasi.</p></div></div><Platen3D temperatures={zones.map((zone) => zone.temperature)} series={readings} selected={selectedZone} onSelect={setSelectedZone} /></section><div className="scene-evidence"><section className="panel scene-readout"><div className="section-head"><div><h2>Zona {selectedZone}</h2><p>{zones[selectedZone - 1].position} · contoh sensor tepi</p></div></div><div className="zone-primary"><span>Suhu cuplikan akhir (S8)</span><strong>{zones[selectedZone - 1].temperature} °C</strong></div><div className="zone-readout"><span>Selisih pada cuplikan akhir</span><strong>{hottest - zones[selectedZone - 1].temperature} °C</strong></div><p className="feature-notice">Belum ada ukuran platen, posisi probe, atau pengukuran suhu inti. Gunakan tampilan ini hanya untuk menelusuri contoh.</p></section><ZoneSpreadChart demo={demo} selected={selectedZone} zones={zones} hottest={hottest} delta={delta} /></div></div>}</section>}
             {view === "analysis" && tab === "Telemetri & Gateway" && <div className="page-sections"><section className="content-section"><div className="content-heading"><h1>Telemetri &amp; Gateway</h1><p>SIMULASI · {snapshot.zoneCount} zona, PowerFeeder L1–L3, buffer gateway.</p></div><TelemetryHeatmapGrid zones={snapshot.zones} zoneCount={snapshot.zoneCount} onZoneCountChange={setZoneCount} deltaTMax={snapshot.deltaTMax} phase={snapshot.phase} onPhaseChange={setMachinePhase} dwellSeconds={snapshot.dwellSeconds} targetDwellSeconds={snapshot.targetDwellSeconds} demo={demo} /><div className="sim-work-grid"><PowerMetricsChart phases={snapshot.powerPhases} history={snapshot.powerHistory} supplyMode={snapshot.supplyMode} onSupplyModeChange={setSupplyMode} totalPowerKw={snapshot.totalPowerKw} avgPowerFactor={snapshot.avgPowerFactor} cycleEnergyKwh={snapshot.cycleEnergyKwh} demo={demo} /><GatewayHealthCard gateway={snapshot.gateway} onSimulateStatus={simulateGatewayState} demo={demo} /></div></section></div>}
-            <Workspaces section={view} tab={tab} demo={demo} onGo={goTo} onCycleChange={setSelectedCycle} selectedCycle={selectedCycle} qc={qc} onQc={(id, outcome) => setQc((previous) => ({ ...previous, [id]: outcome }))} />
+            <Workspaces section={view} tab={tab} demo={demo} data={dataset} onGo={goTo} onCycleChange={setSelectedCycle} selectedCycle={selectedCycle} qc={qc} onQc={(id, outcome) => setQc((previous) => ({ ...previous, [id]: outcome }))} />
             {view === "production" && tab === "Batch & Bahan" && <section id="batch-lineage" className="content-section"><div className="content-heading"><h2>Batch aktif dari gateway</h2><p>SIMULASI · QR, kelembapan, regrind, lalu jejak konteks.</p></div><section className="overview-facts" aria-label="Batch aktif simulasi"><div><span>Batch aktif</span><strong>{snapshot.activeBatch.id}</strong></div><div><span>Komposisi</span><strong>{snapshot.activeBatch.hdpeRatio}% HDPE · {snapshot.activeBatch.ppRatio}% PP</strong></div><div><span>Kelembapan</span><strong>{snapshot.activeBatch.moisturePct}% · {snapshot.activeBatch.moistureStatus}</strong></div><div><span>Regrind</span><strong>{snapshot.activeBatch.regrindPct}%</strong></div></section><div className="feature-actions"><button type="button" className="feature-button" onClick={() => setQrOpen(true)}>Pindai QR batch</button><span className="feature-notice">QR dan paspor hanya pratinjau; belum diterbitkan.</span></div><ContextGraphLineage nodes={snapshot.lineage} demo={demo} /></section>}
             {view === "settings" && <section id="audit-trail" className="content-section"><div className="content-heading"><h2>Jejak audit</h2><p>SIMULASI · perubahan tercatat per peran dan tenant.</p></div><AuditLogVisualizer logs={snapshot.auditLogs} demo={demo} /></section>}
           </div>}

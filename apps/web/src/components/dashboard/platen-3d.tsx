@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type * as THREE from "three";
-import { readings } from "./sample-data";
 
 type Platen3DProps = {
   temperatures: number[] | null;
+  series: number[];
   selected: number;
   onSelect: (zone: number) => void;
 };
@@ -24,15 +24,15 @@ const quadrants = [
   [-1.02, 0.62],
   [1.02, 0.62],
 ] as const;
-const playbackSeconds = Math.max(1, readings.length - 1) * 1.1;
+const playbackSeconds = (series: number[]) => Math.max(1, series.length - 1) * 1.1;
 const label: CSSProperties = { color: "var(--muted)", fontSize: 14, lineHeight: 1.5 };
 
-function sampleAt(progress: number) {
-  const index = Math.min(readings.length - 1, Math.floor(Math.max(0, progress) * (readings.length - 1)));
-  return readings[index];
+function sampleAt(progress: number, series: number[]) {
+  const index = Math.min(series.length - 1, Math.floor(Math.max(0, progress) * (series.length - 1)));
+  return series[index];
 }
 
-export function Platen3D({ temperatures, selected, onSelect }: Platen3DProps) {
+export function Platen3D({ temperatures, series, selected, onSelect }: Platen3DProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<SceneState | null>(null);
   const latestRef = useRef({ temperatures, selected, onSelect, progress: 0, open: true, reducedMotion: false });
@@ -43,6 +43,7 @@ export function Platen3D({ temperatures, selected, onSelect }: Platen3DProps) {
   const [progress, setProgress] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(false);
   const hasData = temperatures !== null && temperatures.some((value) => Number.isFinite(value));
+  const duration = playbackSeconds(series);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -70,15 +71,15 @@ export function Platen3D({ temperatures, selected, onSelect }: Platen3DProps) {
     if (!playing || !hasData) return;
     let frame = 0;
     let previous = 0;
-    let elapsed = progressRef.current * playbackSeconds;
-    let lastStep = Math.floor(progressRef.current * (readings.length - 1));
+    let elapsed = progressRef.current * duration;
+    let lastStep = Math.floor(progressRef.current * (series.length - 1));
     const tick = (now: number) => {
       if (previous) elapsed += Math.min((now - previous) / 1000, 0.1);
       previous = now;
-      const next = Math.min(1, elapsed / playbackSeconds);
-      const step = Math.floor(next * (readings.length - 1));
+      const next = Math.min(1, elapsed / duration);
+      const step = Math.floor(next * (series.length - 1));
       if (step !== lastStep) {
-        progressRef.current = step / (readings.length - 1);
+        progressRef.current = step / (series.length - 1);
         setProgress(progressRef.current);
         lastStep = step;
       }
@@ -87,7 +88,7 @@ export function Platen3D({ temperatures, selected, onSelect }: Platen3DProps) {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [playing, hasData]);
+  }, [playing, hasData, duration, series.length]);
 
   useEffect(() => {
     const pause = () => { if (document.hidden) setPlaying(false); };
@@ -159,7 +160,7 @@ export function Platen3D({ temperatures, selected, onSelect }: Platen3DProps) {
         const idleMarker = new T.MeshStandardMaterial({ color: 0x86988b, metalness: 0.4, roughness: 0.52 });
         const sand = new T.MeshStandardMaterial({ color: 0xd5b786, metalness: 0.44, roughness: 0.49 });
         const neutral = new T.MeshStandardMaterial({ color: 0x8b968c, metalness: 0.32, roughness: 0.72 });
-        const thermalMaterials = readings.map((value) => new T.MeshStandardMaterial({ color: new T.Color(0x77958a).lerp(new T.Color(0xd5b786), (value - readings[0]) / (readings.at(-1)! - readings[0])), metalness: 0.2, roughness: 0.7 }));
+        const thermalMaterials = series.map((value) => new T.MeshStandardMaterial({ color: new T.Color(0x77958a).lerp(new T.Color(0xd5b786), (value - series[0]) / (series.at(-1)! - series[0])), metalness: 0.2, roughness: 0.7 }));
         const materials = [steel, darkSteel, machined, plate, inset, accent, idleMarker, sand, neutral, ...thermalMaterials];
         const geometries: THREE.BufferGeometry[] = [];
         function box(parent: THREE.Object3D, size: [number, number, number], at: [number, number, number], material: THREE.Material) {
@@ -221,8 +222,8 @@ export function Platen3D({ temperatures, selected, onSelect }: Platen3DProps) {
         const markers: THREE.Mesh[] = [];
         const rings: THREE.Mesh[] = [];
         const sampleTabs: THREE.Mesh[] = [];
-        readings.forEach((_, index) => {
-          sampleTabs.push(box(scene, [0.28, 0.045, 0.045], [-0.75 + index * (1.5 / (readings.length - 1)), -0.37, 1.845], neutral));
+        series.forEach((_, index) => {
+          sampleTabs.push(box(scene, [0.28, 0.045, 0.045], [-0.75 + index * (1.5 / (series.length - 1)), -0.37, 1.845], neutral));
         });
         quadrants.forEach(([x, z], index) => {
           const pad = box(scene, [1.88, 0.035, 1.1], [x, 0.072, z], inset);
@@ -281,12 +282,12 @@ export function Platen3D({ temperatures, selected, onSelect }: Platen3DProps) {
             pads.forEach((pad, index) => {
               const selectedPad = available && active === index + 1;
               // Only Z3 has an ordered temperature series; the other pads are static.
-              pad.material = available && Number.isFinite(values?.[2]) && index === 2 ? thermalMaterials[Math.floor(progressValue * (readings.length - 1))] : selectedPad ? plate : inset;
+              pad.material = available && Number.isFinite(values?.[2]) && index === 2 ? thermalMaterials[Math.floor(progressValue * (series.length - 1))] : selectedPad ? plate : inset;
               markers[index].material = !available || !Number.isFinite(values?.[index]) ? neutral : selectedPad ? sand : idleMarker;
               rings[index].visible = selectedPad;
             });
             // The sand tab identifies the sample index, not a heat map or cycle phase.
-            const index = Math.floor(progressValue * (readings.length - 1));
+            const index = Math.floor(progressValue * (series.length - 1));
             sampleTabs.forEach((tab, tabIndex) => { tab.material = available && tabIndex === index ? sand : neutral; });
             emblem.material = available ? sand : neutral;
             render();
@@ -365,7 +366,7 @@ export function Platen3D({ temperatures, selected, onSelect }: Platen3DProps) {
     }
     void setup();
     return () => { cancelled = true; dispose(); };
-  }, []);
+  }, [series]);
 
   const shown = (index: number) => {
     const value = temperatures?.[index];
@@ -382,7 +383,7 @@ export function Platen3D({ temperatures, selected, onSelect }: Platen3DProps) {
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 14 }}>
         <button type="button" style={{ ...control, opacity: hasData ? 1 : 0.55 }} disabled={!hasData} onClick={() => setOpen((value) => !value)} aria-label={open ? "Tutup press konsep" : "Buka press konsep"}>{open ? "Tutup press" : "Buka press"}</button>
         <button type="button" style={{ ...control, opacity: hasData ? 1 : 0.55 }} disabled={!hasData} onClick={() => { if (playing) setPlaying(false); else if (reducedMotion) { progressRef.current = 1; setProgress(1); } else { if (progress >= 1) { progressRef.current = 0; setProgress(0); } if (!open) setOpen(true); setPlaying(true); } }}>{playing && hasData ? "Jeda" : reducedMotion ? "Tampilkan S8" : "Putar simulasi"}</button>
-        <span style={{ ...label, marginLeft: "auto" }}>{hasData ? `Suhu Z3 · S${Math.min(readings.length, Math.floor(progress * (readings.length - 1)) + 1)}/${readings.length} · ${sampleAt(progress)} °C` : "Sampel — · tanpa data"}</span>
+        <span style={{ ...label, marginLeft: "auto" }}>{hasData ? `Suhu Z3 · S${Math.min(series.length, Math.floor(progress * (series.length - 1)) + 1)}/${series.length} · ${sampleAt(progress, series)} °C` : "Sampel — · tanpa data"}</span>
       </div>
       <div style={{ position: "relative", height: "clamp(280px, 38vw, 410px)", overflow: "hidden", border: "1px solid var(--line)", borderRadius: 16, background: "var(--platen-frame)" }}>
         <div ref={mountRef} style={{ width: "100%", height: "100%", visibility: fallback ? "hidden" : "visible" }} aria-hidden="true" />
@@ -393,7 +394,7 @@ export function Platen3D({ temperatures, selected, onSelect }: Platen3DProps) {
       </div>
       <p style={{ ...label, margin: "10px 0 14px" }}>Seret untuk memutar, gulir atau cubit untuk memperbesar. Empat titik menunjukkan kuadran skematis, bukan letak fisik sensor. Gerakan press hanya ilustrasi, bukan fase siklus aktual.</p>
       <label htmlFor="platen-thermal-seek" style={{ ...label, display: "block", marginBottom: 5 }}>Suhu sensor Z3 · sampel 1–8 berurutan tanpa cap waktu. Zona lain memakai cuplikan akhir.</label>
-      <input id="platen-thermal-seek" type="range" min={0} max={readings.length - 1} step={1} value={Math.floor(progress * (readings.length - 1))} disabled={!hasData} onChange={(event) => { setPlaying(false); progressRef.current = Number(event.target.value) / (readings.length - 1); setProgress(progressRef.current); }} aria-valuetext={hasData ? `Sampel ${Math.min(readings.length, Math.floor(progress * (readings.length - 1)) + 1)} dari ${readings.length}, ${sampleAt(progress)} derajat Celsius` : "Tidak ada data"} style={{ width: "100%", minHeight: 44, accentColor: "var(--accent)", cursor: hasData ? "pointer" : "not-allowed", margin: "0 0 12px" }} />
+      <input id="platen-thermal-seek" type="range" min={0} max={series.length - 1} step={1} value={Math.floor(progress * (series.length - 1))} disabled={!hasData} onChange={(event) => { setPlaying(false); progressRef.current = Number(event.target.value) / (series.length - 1); setProgress(progressRef.current); }} aria-valuetext={hasData ? `Sampel ${Math.min(series.length, Math.floor(progress * (series.length - 1)) + 1)} dari ${series.length}, ${sampleAt(progress, series)} derajat Celsius` : "Tidak ada data"} style={{ width: "100%", minHeight: 44, accentColor: "var(--accent)", cursor: hasData ? "pointer" : "not-allowed", margin: "0 0 12px" }} />
       <div role="group" aria-label="Pilih zona platen, nilai cuplikan akhir" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
         {positions.map((position, index) => (
           <button key={position} type="button" aria-pressed={selected === index + 1} aria-label={`Zona ${index + 1}, ${position}${hasData ? `, pembacaan sensor ${shown(index)}` : ", belum ada data"}`} onClick={() => onSelect(index + 1)} style={{ minWidth: 0, minHeight: 48, padding: "8px 12px", textAlign: "left", border: hasData && selected === index + 1 ? "2px solid var(--accent)" : "1px solid var(--zone-border)", borderRadius: "18px 4px 18px 4px", background: hasData ? "var(--zone-bg)" : "var(--surface-soft)", color: hasData ? "var(--zone-text)" : "var(--muted)", font: "inherit", fontSize: 14, cursor: "pointer" }}><strong>Z{index + 1}</strong> · {position} <span style={{ whiteSpace: "nowrap" }}>{shown(index)}</span></button>
