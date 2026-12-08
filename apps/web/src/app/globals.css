@@ -233,6 +233,12 @@ button.topbar-chip:hover { transform: translateY(-2px); background: var(--surfac
 .status-warning, .status-hold { color: var(--warn-text); background: var(--warn-bg); }
 .status-good { color: var(--good-text); background: var(--good-bg); }
 .status-neutral { color: var(--neutral-text); background: var(--neutral-bg); }
+/* Segmen dan kartu dalam komponen telemetri, disamakan dengan bentuk Kalora. */
+.p0-segment { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 15px 3px 15px 3px; background: var(--surface-soft); }
+.p0-segment button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 1px solid transparent; border-radius: 12px 2px 12px 2px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 500; transition: color .16s ease, background .16s ease, border-color .16s ease; }
+.p0-segment button:hover { color: var(--foreground); }
+.p0-segment button.active { border-color: var(--line); background: var(--surface-solid); color: var(--accent); font-weight: 600; }
+.p0-inset { border: 1px solid var(--line); border-radius: 14px 3px 14px 3px; background: var(--platen-frame); padding: 14px; }
 .panel { min-width: 0; padding: 25px 27px; }
 .section-head h2 { font-size: 18px; font-weight: 600; letter-spacing: -.02em; margin: 0; }
 .section-head p { margin: 5px 0 0; color: var(--muted); font-size: 13px; }
@@ -377,7 +383,7 @@ button.topbar-chip:hover { transform: translateY(-2px); background: var(--surfac
 .trace-list > div { display: grid; grid-template-columns: minmax(120px, .42fr) minmax(0, 1fr); gap: 14px; padding: 15px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .trace-list strong { font-weight: 600; }
 .trace-list span { color: var(--muted); }
-.finding-line { margin: 20px 0 5px; padding: 16px 18px; border-left: 3px solid var(--accent); background: var(--surface-soft); font-size: 16px; line-height: 1.5; }
+.finding-line { margin: 18px 0 4px; padding: 13px 16px; border-left: 3px solid var(--accent); border-radius: 0 12px 12px 0; background: var(--surface-soft); font-size: 15px; line-height: 1.5; }
 .energy-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; overflow: hidden; border: 1px solid var(--line); border-radius: 18px 4px 18px 4px; background: var(--line); }
 .energy-summary > div { display: grid; align-content: center; gap: 4px; min-height: 108px; padding: 16px 22px; background: var(--surface-solid); }
 .energy-summary span { color: var(--muted); font-size: 13px; }
@@ -493,7 +499,7 @@ button.topbar-chip:hover { transform: translateY(-2px); background: var(--surfac
 }
 
 /* Simulated workspaces: compact evidence and controls in the existing palette. */
-.sim-work-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.sim-work-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
 .sim-work-grid > *, .sim-table-wrap { min-width: 0; }
 .sim-work-grid .feature-panel { margin: 0; }
 

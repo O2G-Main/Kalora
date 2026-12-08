@@ -55,51 +55,35 @@ export function PowerMetricsChart({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-full border border-[var(--line)] bg-[var(--surface-soft)] p-0.5 text-xs">
+          <div className="p0-segment">
             <button
               type="button"
               onClick={() => onSupplyModeChange("3-PHASE-380V")}
-              className={`rounded-full px-2.5 py-1 font-medium transition ${
-                supplyMode === "3-PHASE-380V"
-                  ? "bg-[var(--surface-solid)] text-[var(--foreground)]"
-                  : "text-[var(--muted)]"
-              }`}
+              className={supplyMode === "3-PHASE-380V" ? "active" : undefined}
             >
               3-Fasa 380V
             </button>
             <button
               type="button"
               onClick={() => onSupplyModeChange("1-PHASE-LAB")}
-              className={`rounded-full px-2.5 py-1 font-medium transition ${
-                supplyMode === "1-PHASE-LAB"
-                  ? "bg-[var(--surface-solid)] text-[var(--foreground)]"
-                  : "text-[var(--muted)]"
-              }`}
+              className={supplyMode === "1-PHASE-LAB" ? "active" : undefined}
             >
               1-Fasa Lab
             </button>
           </div>
 
-          <div className="inline-flex rounded-full border border-[var(--line)] bg-[var(--surface-soft)] p-0.5 text-xs">
+          <div className="p0-segment">
             <button
               type="button"
               onClick={() => setChartType("bar")}
-              className={`rounded-full px-2.5 py-1 font-medium transition ${
-                chartType === "bar"
-                  ? "bg-[var(--surface-solid)] text-[var(--foreground)]"
-                  : "text-[var(--muted)]"
-              }`}
+              className={chartType === "bar" ? "active" : undefined}
             >
               Bar Fasa
             </button>
             <button
               type="button"
               onClick={() => setChartType("line")}
-              className={`rounded-full px-2.5 py-1 font-medium transition ${
-                chartType === "line"
-                  ? "bg-[var(--surface-solid)] text-[var(--foreground)]"
-                  : "text-[var(--muted)]"
-              }`}
+              className={chartType === "line" ? "active" : undefined}
             >
               Tren kW
             </button>

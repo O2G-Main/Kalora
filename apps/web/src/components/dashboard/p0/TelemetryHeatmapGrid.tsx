@@ -101,26 +101,18 @@ export function TelemetryHeatmapGrid({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-full border border-[var(--line)] bg-[var(--surface-soft)] p-0.5 text-xs">
+          <div className="p0-segment">
             <button
               type="button"
               onClick={() => onZoneCountChange(4)}
-              className={`rounded-full px-3 py-1 font-medium transition ${
-                zoneCount === 4
-                  ? "bg-[var(--surface-solid)] text-[var(--foreground)] shadow-xs"
-                  : "text-[var(--muted)]"
-              }`}
+              className={zoneCount === 4 ? "active" : undefined}
             >
               4 Zona
             </button>
             <button
               type="button"
               onClick={() => onZoneCountChange(8)}
-              className={`rounded-full px-3 py-1 font-medium transition ${
-                zoneCount === 8
-                  ? "bg-[var(--surface-solid)] text-[var(--foreground)] shadow-xs"
-                  : "text-[var(--muted)]"
-              }`}
+              className={zoneCount === 8 ? "active" : undefined}
             >
               8 Zona
             </button>
@@ -142,15 +134,15 @@ export function TelemetryHeatmapGrid({
       </div>
 
       {/* Phase Gauge Bar */}
-      <div className="rounded-xl border border-[var(--line)] bg-[var(--platen-frame)] p-3.5">
+      <div className="p0-inset">
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Gauge className="h-4 w-4 text-[var(--accent)]" />
-            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-              Fase Limit Switch &amp; Dwell
+            <span className="text-[13px] font-semibold text-[var(--muted)]">
+              Fase limit switch &amp; dwell
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="p0-segment">
             {(["OPEN", "CLAMPED", "COOL_TRANSFER"] as MachinePhase[]).map((item) => {
               const IconComp =
                 item === "OPEN" ? Unlock : item === "CLAMPED" ? Layers : Snowflake;
@@ -159,11 +151,7 @@ export function TelemetryHeatmapGrid({
                   key={item}
                   type="button"
                   onClick={() => onPhaseChange(item)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
-                    phase === item
-                      ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--background)]"
-                      : "border-[var(--line)] bg-[var(--surface-solid)] text-[var(--muted)] hover:text-[var(--foreground)]"
-                  }`}
+                  className={phase === item ? "active" : undefined}
                 >
                   <IconComp className="h-3 w-3" />
                   {item}

@@ -232,18 +232,14 @@ export function GatewayHealthCard({
 
       {onSimulateStatus && demo && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2.5 text-xs">
-          <span className="text-[var(--muted)]">Simulasi Jaringan:</span>
-          <div className="flex flex-wrap gap-1.5">
+          <span className="text-[var(--muted)]">Simulasi jaringan:</span>
+          <div className="p0-segment">
             {(["CONNECTED", "RESYNCING", "OFFLINE"] as GatewayConnectionStatus[]).map((st) => (
               <button
                 key={st}
                 type="button"
                 onClick={() => onSimulateStatus(st)}
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
-                  gateway.status === st
-                    ? "border-[var(--accent)] bg-[var(--surface-soft)] text-[var(--accent)]"
-                    : "border-[var(--line)] bg-[var(--surface-solid)] text-[var(--muted)] hover:text-[var(--foreground)]"
-                }`}
+                className={gateway.status === st ? "active" : undefined}
               >
                 {st === "RESYNCING" && <RefreshCw className="h-3 w-3" />}
                 {st}

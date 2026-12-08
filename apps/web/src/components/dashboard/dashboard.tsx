@@ -30,6 +30,7 @@ const pagePurpose: Record<View, string> = {
   overview: "Pantau contoh pembacaan suhu, energi, dan QC dalam satu tampilan.",
   production: "Pilih siklus dan catat QC, atau telusuri batch beserta bahannya.",
   analysis: "Bandingkan zona suhu, periksa bukti, dan telusuri perhitungan energi.",
+  telemetry: "Pantau akuisisi zona, daya L1–L3, dan kesehatan gateway.",
   settings: "Tinjau contoh mesin, sensor, dan batas akses prototipe.",
 };
 // Each production sub-page has its own job, so the header text follows the sub-menu, not only the section.
@@ -45,7 +46,7 @@ const scrollFor = () => window.scrollTo({ top: 0, behavior: "instant" });
 
 const Platen3D = dynamic(() => import("./platen-3d").then((module) => module.Platen3D), { ssr: false, loading: () => <div className="chart-empty">Memuat model 3D...</div> });
 
-function Icon({ name, size = 19 }: { name: "overview" | "platen" | "arrow" | "menu" | "close" | "sun" | "moon" | "energy" | "settings"; size?: number }) {
+function Icon({ name, size = 19 }: { name: "overview" | "platen" | "arrow" | "menu" | "close" | "sun" | "moon" | "energy" | "signal" | "settings"; size?: number }) {
   const paths = {
     overview: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>,
     platen: <><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M12 3v18M3 12h18" /></>,
@@ -55,6 +56,7 @@ function Icon({ name, size = 19 }: { name: "overview" | "platen" | "arrow" | "me
     sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>,
     moon: <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5 8.5 8.5 0 1 0 20.5 14.5Z" />,
     energy: <><path d="m13 2-9 11h7l-1 9 10-12h-7l0-8Z" /></>,
+    signal: <><path d="M3 16h3.4l2.3-8 3.5 12 2.6-9.2 1.8 5.2H21" /></>,
     settings: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2" /></>,
   };
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
@@ -68,10 +70,11 @@ function Sidebar({ view, tab, onChange, onSub, transfer, open, onClose }: {
   view: View; tab: string; onChange: (view: View, animate: boolean) => void; onSub: (section: View, tab: string) => void;
   transfer: OutlineTransfer | null; open: boolean; onClose: () => void;
 }) {
-  const items: { id: View; label: string; icon: "overview" | "platen" | "energy" | "settings"; subs: string[] }[] = [
+  const items: { id: View; label: string; icon: "overview" | "platen" | "energy" | "signal" | "settings"; subs: string[] }[] = [
     { id: "overview", label: "Beranda", icon: "overview", subs: [] },
     { id: "production", label: "Produksi", icon: "platen", subs: [...sections.production.tabs] },
     { id: "analysis", label: "Analisis", icon: "energy", subs: [...sections.analysis.tabs] },
+    { id: "telemetry", label: "Telemetri", icon: "signal", subs: [] },
     { id: "settings", label: "Pengaturan", icon: "settings", subs: [] },
   ];
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -380,10 +383,10 @@ export function Dashboard() {
         </header>
         <main className="main-content" id="konten">
           {/* Sub-pages are titled by their own section heading, so the section label is not repeated here. */}
-          {(view === "overview" || view === "settings") && <div className="page-heading"><div><h1>{view === "overview" ? "Pusat kendali" : sections[view].label}</h1><p>{demo ? `Simulasi · ${tabPurpose[tab] ?? pagePurpose[view]}` : "Mesin belum terhubung. Aktifkan simulasi untuk melihat contoh alur dan data."}</p></div></div>}
+          {sections[view].tabs.length <= 1 && <div className="page-heading"><div><h1>{view === "overview" ? "Pusat kendali" : sections[view].label}</h1><p>{demo ? `Simulasi · ${tabPurpose[tab] ?? pagePurpose[view]}` : "Mesin belum terhubung. Aktifkan simulasi untuk melihat contoh alur dan data."}</p></div></div>}
           {view === "overview" ? <Overview demo={demo} data={dataset} coldestZone={coldestZone} hottestZone={hottestZone} hottest={hottest} delta={delta} activeCycle={activeCycle} energyScale={energyScale} readings={readings} navigate={goTo} onZoneSelect={openZone} qc={qc} /> : <div className="view-content">
             {view === "analysis" && tab === "Peta suhu" && demo && <section id="peta-suhu" className="content-section"><div className="content-heading"><h1>Peta suhu · {activeCycle?.id ?? "KLR-025"}</h1><p>Cuplikan zona dari siklus contoh {activeCycle?.id ?? "KLR-025"}. Model 3D adalah konsep, bukan alat kendali.</p></div><div className="map-mode" role="group" aria-label="Tampilan peta suhu"><button type="button" className={mapMode === "2D" ? "active" : ""} aria-pressed={mapMode === "2D"} onClick={() => setMapMode("2D")}>2D</button><button type="button" className={mapMode === "3D" ? "active" : ""} aria-pressed={mapMode === "3D"} onClick={() => setMapMode("3D")}>3D</button></div>{mapMode === "2D" ? <PlatenDetail demo={demo} data={dataset} coldestZone={coldestZone} hottest={hottest} delta={delta} selected={selectedZone} onSelect={setSelectedZone} windZone={windZone} /> : <div className="platen-detail-grid scene-layout"><section className="panel"><div className="section-head"><div><h2>Model press 3D</h2><p>Konsep empat zona. Ukuran dan posisi sensor fisik belum divalidasi.</p></div></div><Platen3D temperatures={zones.map((zone) => zone.temperature)} series={readings} selected={selectedZone} onSelect={setSelectedZone} /></section><div className="scene-evidence"><section className="panel scene-readout"><div className="section-head"><div><h2>Zona {selectedZone}</h2><p>{zones[selectedZone - 1].position} · contoh sensor tepi</p></div></div><div className="zone-primary"><span>Suhu cuplikan akhir (S8)</span><strong>{zones[selectedZone - 1].temperature} °C</strong></div><div className="zone-readout"><span>Selisih pada cuplikan akhir</span><strong>{hottest - zones[selectedZone - 1].temperature} °C</strong></div><p className="feature-notice">Belum ada ukuran platen, posisi probe, atau pengukuran suhu inti. Gunakan tampilan ini hanya untuk menelusuri contoh.</p></section><ZoneSpreadChart demo={demo} selected={selectedZone} zones={zones} hottest={hottest} delta={delta} /></div></div>}</section>}
-            {view === "analysis" && tab === "Telemetri & Gateway" && <div className="page-sections"><section className="content-section"><div className="content-heading"><h1>Telemetri &amp; Gateway</h1><p>SIMULASI · {snapshot.zoneCount} zona, PowerFeeder L1–L3, buffer gateway.</p></div><TelemetryHeatmapGrid zones={snapshot.zones} zoneCount={snapshot.zoneCount} onZoneCountChange={setZoneCount} deltaTMax={snapshot.deltaTMax} phase={snapshot.phase} onPhaseChange={setMachinePhase} dwellSeconds={snapshot.dwellSeconds} targetDwellSeconds={snapshot.targetDwellSeconds} demo={demo} /><div className="sim-work-grid"><PowerMetricsChart phases={snapshot.powerPhases} history={snapshot.powerHistory} supplyMode={snapshot.supplyMode} onSupplyModeChange={setSupplyMode} totalPowerKw={snapshot.totalPowerKw} avgPowerFactor={snapshot.avgPowerFactor} cycleEnergyKwh={snapshot.cycleEnergyKwh} demo={demo} /><GatewayHealthCard gateway={snapshot.gateway} onSimulateStatus={simulateGatewayState} demo={demo} /></div></section></div>}
+            {view === "telemetry" && <><TelemetryHeatmapGrid zones={snapshot.zones} zoneCount={snapshot.zoneCount} onZoneCountChange={setZoneCount} deltaTMax={snapshot.deltaTMax} phase={snapshot.phase} onPhaseChange={setMachinePhase} dwellSeconds={snapshot.dwellSeconds} targetDwellSeconds={snapshot.targetDwellSeconds} demo={demo} /><div className="sim-work-grid"><PowerMetricsChart phases={snapshot.powerPhases} history={snapshot.powerHistory} supplyMode={snapshot.supplyMode} onSupplyModeChange={setSupplyMode} totalPowerKw={snapshot.totalPowerKw} avgPowerFactor={snapshot.avgPowerFactor} cycleEnergyKwh={snapshot.cycleEnergyKwh} demo={demo} /><GatewayHealthCard gateway={snapshot.gateway} onSimulateStatus={simulateGatewayState} demo={demo} /></div></>}
             <Workspaces section={view} tab={tab} demo={demo} data={dataset} onGo={goTo} onCycleChange={setSelectedCycle} selectedCycle={selectedCycle} qc={qc} onQc={(id, outcome) => setQc((previous) => ({ ...previous, [id]: outcome }))} />
             {view === "production" && tab === "Batch & Bahan" && <section id="batch-lineage" className="content-section"><div className="content-heading"><h2>Batch aktif dari gateway</h2><p>SIMULASI · QR, kelembapan, regrind, lalu jejak konteks.</p></div><section className="overview-facts" aria-label="Batch aktif simulasi"><div><span>Batch aktif</span><strong>{snapshot.activeBatch.id}</strong></div><div><span>Komposisi</span><strong>{snapshot.activeBatch.hdpeRatio}% HDPE · {snapshot.activeBatch.ppRatio}% PP</strong></div><div><span>Kelembapan</span><strong>{snapshot.activeBatch.moisturePct}% · {snapshot.activeBatch.moistureStatus}</strong></div><div><span>Regrind</span><strong>{snapshot.activeBatch.regrindPct}%</strong></div></section><div className="feature-actions"><button type="button" className="feature-button" onClick={() => setQrOpen(true)}>Pindai QR batch</button><span className="feature-notice">QR dan paspor hanya pratinjau; belum diterbitkan.</span></div><ContextGraphLineage nodes={snapshot.lineage} demo={demo} /></section>}
             {view === "settings" && <section id="audit-trail" className="content-section"><div className="content-heading"><h2>Jejak audit</h2><p>SIMULASI · perubahan tercatat per peran dan tenant.</p></div><AuditLogVisualizer logs={snapshot.auditLogs} demo={demo} /></section>}

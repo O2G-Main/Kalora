@@ -6,7 +6,8 @@ import { demoEmissionsKg, energyByPhase, type CompletedCycle, type DemoDataset, 
 export const sections = {
   overview: { label: "Beranda", tabs: ["Ringkasan mesin"] },
   production: { label: "Produksi", tabs: ["Siklus & QC", "Batch & Bahan"] },
-  analysis: { label: "Analisis", tabs: ["Peta suhu", "Telemetri & Gateway", "Rekomendasi", "Energi & laporan"] },
+  analysis: { label: "Analisis", tabs: ["Peta suhu", "Rekomendasi", "Energi & laporan"] },
+  telemetry: { label: "Telemetri", tabs: ["Ringkasan telemetri"] },
   settings: { label: "Pengaturan", tabs: ["Mesin & akses"] },
 } as const;
 export type Section = keyof typeof sections;
@@ -58,7 +59,7 @@ export function Workspaces({ section, tab, demo, data, onGo, onCycleChange, sele
   const { cycles, cycleDetails, batches, batchSummaries, zones, materialLots, equipment, sensors, demoEmissionFactor } = data;
   const [batchId, setBatchId] = useState(data.batches[2]?.id ?? data.batches[0]?.id ?? "");
   // The telemetry page is rendered by the dashboard shell with P0 components.
-  if (section === "analysis" && tab === "Telemetri & Gateway") return null;
+  if (section === "telemetry") return null;
   // History can be empty only while the demo dataset is off; keep the existing no-data panel.
   if (!demo || cycles.length === 0 || batches.length === 0) return <div className="view-content"><Panel title={tab} note="Mode simulasi nonaktif"><div className="feature-empty">Data mesin langsung tidak terhubung. Aktifkan SIMULASI di bilah atas untuk menjelajah delapan siklus contoh dan mencoba QC tanpa menyimpan catatan.</div></Panel></div>;
   const hottestZone = zones.reduce((a, b) => (b.temperature >= a.temperature ? b : a));
