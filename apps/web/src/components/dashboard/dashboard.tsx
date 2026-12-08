@@ -3,8 +3,16 @@
 import Image from "next/image";
 import type { CSSProperties } from "react";
 import { useEffect, useRef, useState } from "react";
+import { Activity, GitBranch, QrCode, ShieldCheck } from "lucide-react";
+import { useTelemetry } from "@/hooks/useTelemetry";
+import { TelemetryHeatmapGrid } from "@/components/dashboard/p0/TelemetryHeatmapGrid";
+import { PowerMetricsChart } from "@/components/dashboard/p0/PowerMetricsChart";
+import { GatewayHealthCard } from "@/components/dashboard/p0/GatewayHealthCard";
+import { FeedstockBatchModal } from "@/components/dashboard/p0/FeedstockBatchModal";
+import { ContextGraphLineage } from "@/components/dashboard/p0/ContextGraphLineage";
+import { AuditLogVisualizer } from "@/components/dashboard/p0/AuditLogVisualizer";
 
-type View = "overview" | "platen";
+type View = "overview" | "platen" | "telemetry" | "lineage" | "audit";
 type OutlineTransfer = { from: View; to: View; distance: number };
 type Zone = { id: number; temperature: number; position: string };
 
@@ -46,10 +54,24 @@ function Brand({ compact = false }: { compact?: boolean }) {
 }
 
 function Sidebar({ view, onChange, transfer, open, onClose }: { view: View; onChange: (view: View, animate: boolean) => void; transfer: OutlineTransfer | null; open: boolean; onClose: () => void }) {
-  const items = [
+  const items: ReadonlyArray<{
+    id: View;
+    label: string;
+    icon: "overview" | "platen" | "telemetry" | "lineage" | "audit";
+  }> = [
     { id: "overview", label: "Ringkasan", icon: "overview" },
     { id: "platen", label: "Peta platen", icon: "platen" },
-  ] as const;
+    { id: "telemetry", label: "Telemetri & Gateway", icon: "telemetry" },
+    { id: "lineage", label: "Batch & Lineage", icon: "lineage" },
+    { id: "audit", label: "Audit Trail", icon: "audit" },
+  ];
+
+  function renderNavIcon(icon: (typeof items)[number]["icon"]) {
+    if (icon === "telemetry") return <Activity className="h-5 w-5" />;
+    if (icon === "lineage") return <GitBranch className="h-5 w-5" />;
+    if (icon === "audit") return <ShieldCheck className="h-5 w-5" />;
+    return <Icon name={icon} />;
+  }
 
   return <>
     {open && <button className="nav-scrim" aria-label="Tutup navigasi" onClick={onClose} />}
@@ -68,7 +90,7 @@ function Sidebar({ view, onChange, transfer, open, onClose }: { view: View; onCh
             aria-current={view === item.id ? "page" : undefined}
             onClick={(event) => onChange(item.id, event.detail > 0)}
           >
-            <Icon name={item.icon} />
+            {renderNavIcon(item.icon)}
             <span className="nav-label">{item.label}</span>
             {transfer?.from === item.id && (
               <span className="border-fragments" style={{ "--travel": `${transfer.distance}px`, "--half-travel": `${transfer.distance / 2}px` } as CSSProperties} aria-hidden="true">
@@ -197,12 +219,25 @@ function PlatenDetail({ demo, selected, onSelect, windZone }: { demo: boolean; s
 export function Dashboard() {
   const [view, setView] = useState<View>("overview");
   const [demo, setDemo] = useState(true);
+  const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimer = useRef<number | null>(null);
   const [selectedZone, setSelectedZone] = useState(coldestZone.id);
   const [windZone, setWindZone] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [transfer, setTransfer] = useState<OutlineTransfer | null>(null);
   const switchTimer = useRef<number | null>(null);
   const windTimer = useRef<number | null>(null);
+
+  const {
+    snapshot,
+    transport,
+    setZoneCount,
+    setSupplyMode,
+    setMachinePhase,
+    simulateGatewayState,
+    registerBatch,
+  } = useTelemetry({ demo });
 
   useEffect(() => {
     const saved = window.localStorage.getItem("kalora-theme");
@@ -227,7 +262,20 @@ export function Dashboard() {
   useEffect(() => () => {
     if (switchTimer.current) window.clearTimeout(switchTimer.current);
     if (windTimer.current) window.clearTimeout(windTimer.current);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
   }, []);
+
+  function handleSaveBatch(batch: Parameters<typeof registerBatch>[0]) {
+    registerBatch(batch);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    setToastMessage(
+      `Batch ${batch.id} (${batch.hdpeRatio}% HDPE / ${batch.ppRatio}% PP · ${batch.weightKg} kg) ditautkan ke siklus aktif.`
+    );
+    toastTimer.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimer.current = null;
+    }, 5000);
+  }
 
   function openZone(zone: number, pointer: boolean) {
     if (windTimer.current) window.clearTimeout(windTimer.current);
@@ -280,8 +328,27 @@ export function Dashboard() {
         <header className="topbar">
           <button type="button" className="mobile-menu icon-button" aria-label="Buka navigasi" onClick={() => setMenuOpen(true)}><Icon name="menu" /></button>
           <div className="topbar-brand"><Brand /></div>
-          <span className="topbar-page">{view === "overview" ? "Ringkasan" : "Peta platen"}</span>
+          <span className="topbar-page">
+            {view === "overview"
+              ? "Ringkasan"
+              : view === "platen"
+                ? "Peta platen"
+                : view === "telemetry"
+                  ? "Telemetri & Gateway"
+                  : view === "lineage"
+                    ? "Batch & Lineage"
+                    : "Audit Trail"}
+          </span>
           <div className="topbar-right">
+            <button
+              type="button"
+              className="topbar-chip"
+              onClick={() => setQrModalOpen(true)}
+              aria-label="Pindai QR Batch Feedstock"
+            >
+              <QrCode className="h-3.5 w-3.5 text-[var(--accent)]" />
+              <span>Scan QR Batch</span>
+            </button>
             <button type="button" className="topbar-chip demo-toggle" aria-label={demo ? "Sembunyikan data simulasi" : "Tampilkan data simulasi"} aria-pressed={demo} onClick={() => setDemo((value) => !value)}>
               <span className={`chip-dot ${demo ? "chip-dot-demo" : ""}`} /><span>{demo ? "Simulasi aktif" : "Tanpa data"}</span>
             </button>
@@ -289,15 +356,207 @@ export function Dashboard() {
               <span className="theme-light-only"><Icon name="moon" size={18} /><span>Mode gelap</span></span>
               <span className="theme-dark-only"><Icon name="sun" size={18} /><span>Mode terang</span></span>
             </button>
-            <span className="topbar-chip connection"><span className="connection-dot" />Mesin belum terhubung</span>
+            <span className="topbar-chip connection">
+              <span
+                className={`connection-dot ${
+                  demo && snapshot.gateway.status === "CONNECTED" ? "!bg-emerald-500" : ""
+                }`}
+              />
+              {demo
+                ? transport === "SSE"
+                  ? "SSE Terhubung"
+                  : `Gateway ${snapshot.gateway.status}`
+                : "Mesin belum terhubung"}
+            </span>
           </div>
         </header>
         <main className="main-content" id="konten">
           <div className="page-heading">
-            <div><h1>{view === "overview" ? "Pusat kendali" : "Peta platen"}</h1><p>{view === "overview" ? demo ? "Siklus KLR-025 · HDPE · simulasi" : "Mesin belum terhubung · tidak ada pembacaan" : demo ? "KLR-025 · empat zona · simulasi" : "Menunggu pembacaan dari sensor platen"}</p></div>
+            <div>
+              <h1>
+                {view === "overview"
+                  ? "Pusat kendali"
+                  : view === "platen"
+                    ? "Peta platen"
+                    : view === "telemetry"
+                      ? "Telemetri & Gateway"
+                      : view === "lineage"
+                        ? "Batch & Lineage"
+                        : "Audit Trail"}
+              </h1>
+              <p>
+                {view === "overview"
+                  ? demo
+                    ? `Siklus ${snapshot.cycleId} · ${snapshot.materialLabel} · ${snapshot.phase}`
+                    : "Mesin belum terhubung · tidak ada pembacaan"
+                  : view === "platen"
+                    ? demo
+                      ? `${snapshot.cycleId} · empat zona · simulasi`
+                      : "Menunggu pembacaan dari sensor platen"
+                    : view === "telemetry"
+                      ? `Akuisisi 4–8 zona termal, PowerFeeder L1–L3, dan ESP32-S3 (${snapshot.gateway.deviceId})`
+                      : view === "lineage"
+                        ? `Batch aktif ${snapshot.activeBatch.id} (${snapshot.activeBatch.hdpeRatio}% HDPE / ${snapshot.activeBatch.ppRatio}% PP)`
+                        : "Jejak audit append-only per Tenant ID dan Role"}
+              </p>
+            </div>
           </div>
-          {view === "overview" ? <Overview demo={demo} navigate={navigate} onZoneSelect={openZone} /> : <PlatenDetail demo={demo} selected={selectedZone} onSelect={setSelectedZone} windZone={windZone} />}
+          {view === "overview" && (
+            <div className="view-content">
+              <Overview demo={demo} navigate={navigate} onZoneSelect={openZone} />
+              <GatewayHealthCard
+                gateway={snapshot.gateway}
+                onSimulateStatus={simulateGatewayState}
+                demo={demo}
+              />
+            </div>
+          )}
+          {view === "platen" && (
+            <PlatenDetail demo={demo} selected={selectedZone} onSelect={setSelectedZone} windZone={windZone} />
+          )}
+          {view === "telemetry" && (
+            <div className="view-content">
+              <TelemetryHeatmapGrid
+                zones={snapshot.zones}
+                zoneCount={snapshot.zoneCount}
+                onZoneCountChange={setZoneCount}
+                deltaTMax={snapshot.deltaTMax}
+                phase={snapshot.phase}
+                onPhaseChange={setMachinePhase}
+                dwellSeconds={snapshot.dwellSeconds}
+                targetDwellSeconds={snapshot.targetDwellSeconds}
+                demo={demo}
+              />
+              <div className="grid gap-4 xl:grid-cols-[1.25fr_0.95fr]">
+                <PowerMetricsChart
+                  phases={snapshot.powerPhases}
+                  history={snapshot.powerHistory}
+                  supplyMode={snapshot.supplyMode}
+                  onSupplyModeChange={setSupplyMode}
+                  totalPowerKw={snapshot.totalPowerKw}
+                  avgPowerFactor={snapshot.avgPowerFactor}
+                  cycleEnergyKwh={snapshot.cycleEnergyKwh}
+                  demo={demo}
+                />
+                <GatewayHealthCard
+                  gateway={snapshot.gateway}
+                  onSimulateStatus={simulateGatewayState}
+                  demo={demo}
+                />
+              </div>
+            </div>
+          )}
+          {view === "lineage" && (
+            <div className="view-content">
+              <section className="panel grid gap-4 md:grid-cols-[1.2fr_1fr_auto] md:items-center">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="status-tag status-good">Batch Aktif</span>
+                    <span className="font-mono text-xs text-[var(--muted)]">
+                      {snapshot.activeBatch.qrCode}
+                    </span>
+                  </div>
+                  <h2 className="mt-2 text-lg font-semibold">
+                    {snapshot.activeBatch.id} · {snapshot.activeBatch.supplier}
+                  </h2>
+                  {/* Visual HDPE/PP Split Bar */}
+                  <div className="mt-2.5">
+                    <div className="mb-1 flex justify-between text-[11px] font-medium">
+                      <span className="text-[var(--accent)]">
+                        HDPE {snapshot.activeBatch.hdpeRatio}%
+                      </span>
+                      <span className="text-[var(--amber)]">
+                        PP {snapshot.activeBatch.ppRatio}%
+                      </span>
+                    </div>
+                    <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--track)]">
+                      <div
+                        className="h-full bg-[var(--accent)] transition-all"
+                        style={{ width: `${snapshot.activeBatch.hdpeRatio}%` }}
+                      />
+                      <div
+                        className="h-full bg-[var(--amber)] transition-all"
+                        style={{ width: `${snapshot.activeBatch.ppRatio}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Visual Moisture & Regrind Gauges */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] p-3">
+                    <span className="text-[10px] text-[var(--muted)]">Kelembapan</span>
+                    <div className="mt-0.5 text-base font-semibold tabular-nums">
+                      {snapshot.activeBatch.moisturePct}%
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--track)]">
+                      <div
+                        className={`h-full rounded-full ${
+                          snapshot.activeBatch.moistureStatus === "LEMBAP_VENTING"
+                            ? "bg-amber-500"
+                            : "bg-[var(--accent)]"
+                        }`}
+                        style={{ width: `${Math.min(100, snapshot.activeBatch.moisturePct * 12)}%` }}
+                      />
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] p-3">
+                    <span className="text-[10px] text-[var(--muted)]">Regrind (Maks 30%)</span>
+                    <div className="mt-0.5 text-base font-semibold tabular-nums">
+                      {snapshot.activeBatch.regrindPct}%
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--track)]">
+                      <div
+                        className="h-full rounded-full bg-[var(--accent)]"
+                        style={{ width: `${Math.min(100, (snapshot.activeBatch.regrindPct / 30) * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setQrModalOpen(true)}
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-[var(--background)] hover:opacity-90"
+                >
+                  <QrCode className="h-4 w-4" />
+                  Pindai QR Batch
+                </button>
+              </section>
+              <ContextGraphLineage nodes={snapshot.lineage} demo={demo} />
+            </div>
+          )}
+          {view === "audit" && (
+            <div className="view-content">
+              <AuditLogVisualizer logs={snapshot.auditLogs} demo={demo} />
+            </div>
+          )}
         </main>
+        <FeedstockBatchModal
+          open={qrModalOpen}
+          onClose={() => setQrModalOpen(false)}
+          activeBatch={snapshot.activeBatch}
+          onSaveBatch={handleSaveBatch}
+        />
+        {toastMessage && (
+          <div
+            role="status"
+            className="fixed right-5 bottom-5 z-50 flex max-w-md items-center gap-3 rounded-2xl border border-[var(--accent)] bg-[var(--surface-solid)] px-4 py-3 text-xs shadow-lg"
+          >
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500" />
+            <span className="flex-1 font-medium">{toastMessage}</span>
+            <button
+              type="button"
+              onClick={() => {
+                navigate("lineage");
+                setToastMessage(null);
+              }}
+              className="shrink-0 rounded-full bg-[var(--accent)] px-3 py-1 text-[11px] font-semibold text-[var(--background)]"
+            >
+              Lihat Lineage
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
