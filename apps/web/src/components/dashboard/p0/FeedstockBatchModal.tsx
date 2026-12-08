@@ -268,7 +268,7 @@ export function FeedstockBatchModal({
                         <Cell key={entry.name} fill={entry.color} />
                       ))}
                     </Pie>
-                    <Tooltip />
+                    <Tooltip formatter={(value) => (typeof value === "number" ? Number(value.toFixed(2)) : value)} />
                   </PieChart>
                 </ResponsiveContainer>
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">

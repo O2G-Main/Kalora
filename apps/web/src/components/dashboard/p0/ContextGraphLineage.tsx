@@ -144,6 +144,7 @@ export function ContextGraphLineage({ nodes, demo }: ContextGraphLineageProps) {
                   tickLine={false}
                 />
                 <Tooltip
+                  formatter={(value) => (typeof value === "number" ? Number(value.toFixed(2)) : value)}
                   itemStyle={{ color: "var(--foreground)" }}
                     labelStyle={{ color: "var(--muted)" }}
                     contentStyle={{

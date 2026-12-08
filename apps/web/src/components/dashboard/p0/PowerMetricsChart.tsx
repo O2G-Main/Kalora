@@ -136,6 +136,7 @@ export function PowerMetricsChart({
                   tickLine={false}
                 />
                 <Tooltip
+                  formatter={(value) => (typeof value === "number" ? Number(value.toFixed(2)) : value)}
                   cursor={{ fill: "var(--surface-soft)", opacity: 0.55 }}
                   itemStyle={{ color: "var(--foreground)" }}
                     labelStyle={{ color: "var(--muted)" }}
