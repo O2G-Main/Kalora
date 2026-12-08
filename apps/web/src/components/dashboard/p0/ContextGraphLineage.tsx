@@ -144,7 +144,9 @@ export function ContextGraphLineage({ nodes, demo }: ContextGraphLineageProps) {
                   tickLine={false}
                 />
                 <Tooltip
-                  contentStyle={{
+                  itemStyle={{ color: "var(--foreground)" }}
+                    labelStyle={{ color: "var(--muted)" }}
+                    contentStyle={{
                     background: "var(--surface-solid)",
                     border: "1px solid var(--line)",
                     borderRadius: "12px 3px 12px 3px",

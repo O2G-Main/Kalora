@@ -106,7 +106,9 @@ export function AuditLogVisualizer({ logs, demo }: AuditLogVisualizerProps) {
                     />
                     <Tooltip
                       cursor={{ fill: "var(--surface-soft)", opacity: 0.55 }}
-                      contentStyle={{
+                      itemStyle={{ color: "var(--foreground)" }}
+                    labelStyle={{ color: "var(--muted)" }}
+                    contentStyle={{
                         background: "var(--surface-solid)",
                         border: "1px solid var(--line)",
                         borderRadius: "12px 3px 12px 3px",

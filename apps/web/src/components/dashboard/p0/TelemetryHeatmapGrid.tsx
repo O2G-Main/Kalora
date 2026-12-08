@@ -285,6 +285,8 @@ export function TelemetryHeatmapGrid({
                     axisLine={false}
                   />
                   <Tooltip
+                    itemStyle={{ color: "var(--foreground)" }}
+                    labelStyle={{ color: "var(--muted)" }}
                     contentStyle={{
                       background: "var(--surface-solid)",
                       border: "1px solid var(--line)",
