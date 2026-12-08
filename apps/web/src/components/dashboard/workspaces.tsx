@@ -6,7 +6,7 @@ import { batches, batchSummaries, coldestZone, cycleDetails, cycles, demoEmissio
 export const sections = {
   overview: { label: "Beranda", tabs: ["Ringkasan mesin"] },
   production: { label: "Produksi", tabs: ["Siklus & QC", "Batch & Bahan"] },
-  analysis: { label: "Analisis", tabs: ["Peta suhu", "Rekomendasi", "Energi & laporan"] },
+  analysis: { label: "Analisis", tabs: ["Peta suhu", "Telemetri & Gateway", "Rekomendasi", "Energi & laporan"] },
   settings: { label: "Pengaturan", tabs: ["Mesin & akses"] },
 } as const;
 export type Section = keyof typeof sections;
@@ -60,6 +60,8 @@ export function Workspaces({ section, tab, demo, onGo, onCycleChange, selectedCy
   const [feedback, setFeedback] = useState("");
   const [filter, setFilter] = useState("Semua");
   const [batchId, setBatchId] = useState(batches[2].id);
+  // The telemetry page is rendered by the dashboard shell with P0 components.
+  if (section === "analysis" && tab === "Telemetri & Gateway") return null;
   const cycle = cycles.find((item) => item.id === selectedCycle) ?? cycles[0];
   const detail = detailOf(cycle.id);
   const quality = qc[cycle.id] ?? cycle.quality;
