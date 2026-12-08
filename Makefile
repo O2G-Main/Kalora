@@ -10,7 +10,7 @@ api-dev:
 	cd services/api && go run ./cmd/server
 
 web-check:
-	cd apps/web && npm run lint && npm run build
+	cd apps/web && npm run lint && npm run test && npm run build
 
 api-check:
 	cd services/api && gofmt -w $$(find . -name '*.go' -type f) && go vet ./... && go test ./...
