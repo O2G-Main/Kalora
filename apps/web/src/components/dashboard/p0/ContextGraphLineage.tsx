@@ -54,7 +54,7 @@ export function ContextGraphLineage({ nodes, demo }: ContextGraphLineageProps) {
             <h2 id="p0-lineage-title">Context Graph &amp; Silsilah Batch (Lineage)</h2>
           </div>
           <p>
-            F05 · Alur node visual end-to-end dengan Provenance Audit Hash
+            Alur node end-to-end dengan provenance audit hash
           </p>
         </div>
         <span className="status-tag status-neutral">6 Node Terhubung</span>

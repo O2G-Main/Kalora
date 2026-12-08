@@ -16,8 +16,8 @@ import type {
 } from "@/types/kalora";
 import {
   DEMO_EMISSION_FACTOR,
-  EQUIPMENT,
   INITIAL_ANCHOR_MS,
+  EQUIPMENT,
   MATERIAL_LOTS,
   SENSORS,
   appendCycle,
@@ -55,12 +55,8 @@ const ZONE_POSITIONS_4 = [
 ];
 
 function formatClock(date: Date): string {
-  return date.toLocaleTimeString("id-ID", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
 function classifyZoneHealth(

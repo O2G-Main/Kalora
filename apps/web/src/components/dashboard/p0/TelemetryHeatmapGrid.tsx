@@ -55,7 +55,7 @@ const PHASE_META: Record<
 
 function getZoneToneClasses(zone: ThermalZone): string {
   if (zone.health === "OVERHEAT") {
-    return "border-red-600/40 bg-red-50 text-red-950 dark:border-red-400/50 dark:bg-red-950/55 dark:text-red-100";
+    return "border-[var(--warn-text)]/45 bg-[var(--warn-bg)] text-[var(--warn-text)]";
   }
   if (zone.health === "WARMING") {
     return "border-[var(--zone-cold-border)] bg-[var(--warn-bg)] text-[var(--warn-text)]";
@@ -230,7 +230,7 @@ export function TelemetryHeatmapGrid({
               Warming (ΔT &gt; 10°C)
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm border border-red-500/45 bg-red-500/25" />
+              <span className="h-2.5 w-2.5 rounded-sm border border-[var(--warn-text)]/45 bg-[var(--warn-bg)]" />
               Overheat / ΔTmax &gt; 12°C
             </span>
           </div>
