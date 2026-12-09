@@ -103,7 +103,7 @@ export function GatewayHealthCard({
   });
 
   return (
-    <section className="panel flex flex-col gap-4" aria-labelledby="p0-gateway-title">
+    <section className="panel flex h-full flex-col gap-4" aria-labelledby="p0-gateway-title">
       <div className="section-head flex-wrap">
         <div className="flex items-start gap-3">
           <div className="relative mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[14px_3px_14px_3px] border border-[var(--line)] bg-[var(--surface-soft)]">
@@ -129,7 +129,7 @@ export function GatewayHealthCard({
       </div>
 
       {/* Visual Split: Donut Buffer Gauge + AreaChart Packet Buffer */}
-      <div className="grid gap-3 sm:grid-cols-[0.42fr_0.58fr]">
+      <div className="grid flex-1 gap-3 sm:grid-cols-[0.42fr_0.58fr]">
         {/* Donut Gauge LittleFS */}
         <div className="flex flex-col items-center justify-center rounded-[18px_4px_18px_4px] border border-[var(--line)] bg-[var(--surface-soft)] p-3">
           <div className="relative h-28 w-28">
@@ -172,7 +172,7 @@ export function GatewayHealthCard({
               #{gateway.ackSeq} / #{gateway.seq}
             </span>
           </div>
-          <div className="mt-1 h-28 w-full">
+          <div className="mt-1 min-h-[140px] flex-1 w-full">
             {demo ? (
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={streamHistory} margin={{ top: 6, right: 4, left: 4, bottom: 0 }}>
@@ -233,8 +233,24 @@ export function GatewayHealthCard({
         </div>
       )}
 
+      {/* Compact Operational Metrics Strip */}
+      <div className="grid grid-cols-3 gap-2 text-xs">
+        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-2">
+          <span className="block text-[10px] text-[var(--muted)]">Interval Kirim</span>
+          <strong className="tabular-nums">{demo ? "3 dtk" : "—"}</strong>
+        </div>
+        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-2">
+          <span className="block text-[10px] text-[var(--muted)]">Ack Ratio</span>
+          <strong className="tabular-nums">{demo ? `${syncRatio}%` : "—"}</strong>
+        </div>
+        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-2">
+          <span className="block text-[10px] text-[var(--muted)]">Antrean</span>
+          <strong className="tabular-nums">{demo ? `${gateway.pendingPackets} pkt` : "—"}</strong>
+        </div>
+      </div>
+
       {onSimulateStatus && demo && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2.5 text-xs">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2.5 text-xs">
           <span className="text-[var(--muted)]">Simulasi jaringan:</span>
           <div className="p0-segment">
             {(["CONNECTED", "RESYNCING", "OFFLINE"] as GatewayConnectionStatus[]).map((st) => (
