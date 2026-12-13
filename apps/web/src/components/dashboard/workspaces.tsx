@@ -1,6 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { demoEmissionsKg, energyByPhase, type CompletedCycle, type DemoDataset, type EnergyPhases } from "@/lib/telemetry-history";
 
 export const sections = {
@@ -23,21 +35,99 @@ function Rows({ items }: { items: { label: string; value: string }[] }) {
 }
 function Bars({ title, values, labels, unit }: { title: string; values: number[]; labels: string[]; unit: string }) {
   const max = Math.max(...values, 1);
-  return <Panel title={title} note="Data simulasi"><div className="feature-bars" role="img" aria-label={`${title}: ${labels.map((label, index) => `${label} ${fmt(values[index])} ${unit}`).join(", ")}`}>
-    {values.map((value, index) => <div className="feature-bar" key={labels[index]}><span>{labels[index]}</span><div className="feature-track"><i style={{ width: `${value / max * 100}%` }} /></div><strong>{fmt(value)} {unit}</strong></div>)}
-  </div></Panel>;
+  const min = Math.min(...values);
+  const minIdx = values.indexOf(min);
+  const maxIdx = values.indexOf(max);
+  const hasMinHighlight = values.length > 1 && max !== min;
+
+  return (
+    <Panel title={title} note="Data simulasi">
+      <div
+        className="feature-bars my-auto flex-1 content-center"
+        role="img"
+        aria-label={`${title}: ${labels.map((label, index) => `${label} ${fmt(values[index])} ${unit}`).join(", ")}`}
+      >
+        {values.map((value, index) => (
+          <div className="feature-bar" key={labels[index]}>
+            <span>{labels[index]}</span>
+            <div className="feature-track">
+              <i
+                style={{
+                  width: `${(value / max) * 100}%`,
+                  background: hasMinHighlight && index === minIdx ? "var(--amber)" : undefined,
+                }}
+              />
+            </div>
+            <strong>{fmt(value)} {unit}</strong>
+          </div>
+        ))}
+      </div>
+      <div className="sim-readout mt-auto pt-3">
+        <span>Tertinggi <strong>{labels[maxIdx]} · {fmt(max)} {unit}</strong></span>
+        <span>Terendah <strong>{labels[minIdx]} · {fmt(min)} {unit}</strong></span>
+        <span>Selisih <strong>{fmt(max - min)} {unit}</strong></span>
+      </div>
+    </Panel>
+  );
 }
 function Trend({ cycle }: { cycle: CompletedCycle }) {
   const values = cycle.tempSeries;
-  const scale = Math.ceil(Math.max(...values) / 50) * 50;
-  const x = (i: number) => 42 + i * 480 / (values.length - 1);
-  const y = (n: number) => 172 - n / scale * 140;
-  return <Panel title={`Z3 · ${cycle.id}`} note="SIMULASI · sampel berurutan tanpa waktu; bukan suhu inti"><svg className="feature-line" viewBox="0 0 550 210" role="img" aria-label={`Suhu Z3 ${cycle.id}: ${values.join(", ")} derajat Celsius, sampel berurutan tanpa cap waktu`}>
-    {[0, .5, 1].map((v) => <g key={v}><line x1="42" x2="522" y1={y(scale * v)} y2={y(scale * v)} className="chart-grid" /><text x="35" y={y(scale * v) + 4} textAnchor="end" className="chart-tick">{fmt(scale * v, 0)}°</text></g>)}
-    <polyline points={values.map((v, i) => `${x(i)},${y(v)}`).join(" ")} fill="none" className="chart-line" />
-    {values.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r="3" className="chart-end" />)}
-    <text x="42" y="199" className="chart-tick">S1</text><text x="522" y="199" textAnchor="end" className="chart-tick">S{values.length}</text>
-  </svg><div className="sim-readout"><span>Awal <strong>{fmt(values[0], 0)} °C</strong></span><span>Akhir <strong>{fmt(values.at(-1)!, 0)} °C</strong></span><span>{values.length} sampel</span></div></Panel>;
+  const chartData = values.map((temp, index) => ({
+    sample: `S${index + 1}`,
+    temp,
+  }));
+  return (
+    <Panel title={`Z3 · ${cycle.id}`} note="SIMULASI · sampel berurutan tanpa waktu; bukan suhu inti">
+      <div
+        className="mt-3 h-60 w-full"
+        role="img"
+        aria-label={`Suhu Z3 ${cycle.id}: ${values.join(", ")} derajat Celsius, sampel berurutan tanpa cap waktu`}
+      >
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={chartData} margin={{ top: 10, right: 16, left: -12, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
+            <XAxis
+              dataKey="sample"
+              tick={{ fontSize: 11, fill: "var(--chart-tick)" }}
+              axisLine={false}
+              tickLine={false}
+            />
+            <YAxis
+              domain={[0, "auto"]}
+              tickFormatter={(v) => `${v}°`}
+              tick={{ fontSize: 11, fill: "var(--chart-tick)" }}
+              axisLine={false}
+              tickLine={false}
+            />
+            <Tooltip
+              formatter={(value) => [`${fmt(Number(value), 0)} °C`, "Suhu Z3"]}
+              contentStyle={{
+                background: "var(--surface-solid)",
+                border: "1px solid var(--line)",
+                borderRadius: "10px",
+                fontSize: "12px",
+              }}
+            />
+            <Area
+              type="monotone"
+              dataKey="temp"
+              stroke="var(--accent)"
+              fill="var(--accent)"
+              fillOpacity={0.14}
+              strokeWidth={2.5}
+              dot={{ r: 3.5, fill: "var(--accent)", strokeWidth: 0 }}
+              activeDot={{ r: 5 }}
+            />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="sim-readout">
+        <span>Awal <strong>{fmt(values[0], 0)} °C</strong></span>
+        <span>Akhir <strong>{fmt(values.at(-1)!, 0)} °C</strong></span>
+        <span>{values.length} sampel</span>
+      </div>
+    </Panel>
+  );
 }
 function PhaseBar({ phases, total }: { phases: EnergyPhases; total: number }) {
   return <><div className="sim-stack" role="img" aria-label={keys.map((key, i) => `${phaseNames[i]} ${fmt(phases[key])} kWh`).join(", ")}>{keys.map((key, i) => <span key={key} className={`sim-phase-${i}`} style={{ width: `${phases[key] / total * 100}%` }} />)}</div><div className="sim-legend">{keys.map((key, i) => <span key={key}><i className={`sim-phase-${i}`} />{phaseNames[i]} <strong>{fmt(phases[key])} kWh</strong></span>)}</div></>;
@@ -105,7 +195,138 @@ export function Workspaces({ section, tab, demo, data, onGo, onCycleChange, sele
   const qcContent = <div className="view-content feature-columns"><Panel title={`Keputusan QC · ${cycle.id}`} note="SIMULASI · hanya di memori halaman"><div className="sim-inline-status"><Status value={quality} /><span>{cycle.materialLabel} · {fmt(cycle.energyKwh)} kWh</span></div><Notice>Pilih hasil, lalu konfirmasi. Alasan opsional. Perubahan terlihat pada daftar dan batch.</Notice><div className="feature-actions">{["Lolos", "Tahan", "Tolak"].map((outcome) => <button type="button" key={outcome} className="feature-button" onClick={() => { setPending({ id: cycle.id, outcome }); setReason(""); setFeedback(""); }}>{outcome}</button>)}</div>{pending?.id === cycle.id && <div className="feature-confirm"><label htmlFor="qc-reason">Konfirmasi {pending.outcome} untuk {pending.id} (SIMULASI)</label><input id="qc-reason" className="sim-input" value={reason} maxLength={120} placeholder="Alasan opsional" onChange={(event) => setReason(event.target.value)} /><button type="button" className="feature-button" onClick={() => { onQc(pending.id, reason.trim() ? `${pending.outcome}: ${reason.trim()}` : pending.outcome); setFeedback(`QC ${pending.outcome} untuk ${pending.id} diperbarui di memori halaman.`); setPending(null); setReason(""); }}>Konfirmasi contoh</button><button type="button" className="feature-choice" onClick={() => setPending(null)}>Batal</button></div>}{feedback && <p className="sim-feedback" role="status">{feedback}</p>}<Notice>Tidak ada QR, audit, otorisasi, atau putusan keselamatan otomatis. Inspeksi fisik mengikuti SOP.</Notice></Panel><Panel title="Distribusi QC" note="SIMULASI · berubah mengikuti input di halaman"><div className="sim-counts">{["Lolos", "Tahan", "Tolak"].map((status, i) => <div key={status}><span>{status}</span><strong>{counts[i]}</strong></div>)}</div><div className="feature-actions"><button type="button" className="feature-choice" onClick={() => document.getElementById("siklus-qc")?.scrollIntoView({ block: "start", behavior: "smooth" })}>Kembali ke daftar</button></div></Panel></div>;
 
   const batchContent = <div className="view-content"><Panel title="Pilih batch contoh" note="SIMULASI · bukan identitas produksi"><div className="sim-batch-tabs" role="group" aria-label="Pilih batch simulasi">{batches.map((item) => <button type="button" key={item.id} className={`feature-choice ${item.id === batch.id ? "active" : ""}`} aria-pressed={item.id === batch.id} onClick={() => setBatchId(item.id)}>{item.id}<small>{batchSummaries.find((row) => row.batchId === item.id)!.missingGoodMassCount ? "Massa belum lengkap" : batchQcPassed(item.id) ? "Massa & QC lengkap" : "QC perlu ditinjau"}</small></button>)}</div></Panel>
-    <div className="sim-work-grid"><Panel title={`${batch.id} · jejak contoh`} note="SIMULASI · pratinjau, bukan paspor diterbitkan"><Rows items={[{ label: "Lot masuk", value: `${lotIds.join(" + ")} · ${fmt(summary.inputKg)} kg` }, { label: "Siklus", value: batch.cycleIds.join(", ") }, { label: "QC contoh", value: batchCycles.map((item) => `${item.id}: ${qc[item.id] ?? item.quality}`).join(" · ") }, { label: "Pendinginan", value: batchCycles.map((item) => `${item.id}: ${detailOf(item.id).cooling.status}`).join(" · ") }]} /><Notice>Tanpa QR, pengesahan, atau paspor produk. Regrind belum memiliki lot, massa balik, atau validasi mutu; input bukan bukti kandungan daur ulang.</Notice></Panel><Panel title="Neraca batch" note={`SIMULASI · ${batch.id}`}><Rows items={[{ label: "Bahan masuk", value: `${fmt(summary.inputKg)} kg` }, { label: "Energi", value: `${fmt(summary.energyKwh)} kWh` }, { label: "Massa baik", value: !batchQcPassed(batch.id) ? "QC belum lolos pada semua siklus" : summary.goodMassKg === null ? `Tidak lengkap (${summary.missingGoodMassCount} siklus tanpa massa)` : `${fmt(summary.goodMassKg)} kg contoh` }, { label: "SEC batch", value: !batchReady ? "Tidak dihitung; massa atau QC belum lengkap" : `${fmt(summary.secKwhPerKg!, 2)} kWh/kg contoh` }, { label: "Emisi demonstrasi", value: `${fmt(summary.demoEmissionsKg, 2)} kg CO₂e (tidak resmi)` }]} /><Notice>Faktor asumsi {fmt(demoEmissionFactor.kgCo2ePerKwh)} kg CO₂e/kWh tanpa sumber wilayah atau periode. Bukan laporan resmi.</Notice></Panel></div>
+    <div className="sim-work-grid"><Panel title={`${batch.id} · jejak contoh`} note="SIMULASI · pratinjau, bukan paspor diterbitkan">
+      <div className="mt-3 flex flex-col gap-3">
+        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] p-3">
+          <div className="mb-1.5 flex items-center justify-between text-xs">
+            <span className="text-[var(--muted)]">Lot bahan masuk ({lotIds.join(" + ")})</span>
+            <strong>{fmt(summary.inputKg)} kg</strong>
+          </div>
+          <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--track)]">
+            {lotIds.map((id, idx) => (
+              <div
+                key={id}
+                className={idx === 0 ? "h-full bg-[var(--accent)]" : "h-full bg-[var(--amber)]"}
+                style={{ width: `${100 / Math.max(lotIds.length, 1)}%` }}
+              />
+            ))}
+          </div>
+        </div>
+        <div className="grid gap-2">
+          {batchCycles.map((item) => {
+            const cycleQc = qc[item.id] ?? item.quality;
+            const coolingStatus = detailOf(item.id).cooling.status;
+            return (
+              <div
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--platen-frame)] px-3 py-2 text-xs"
+              >
+                <div>
+                  <strong className="font-semibold">{item.id}</strong>
+                  <span className="ml-2 text-[var(--muted)]">{item.materialLabel}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="rounded-full border border-[var(--line)] bg-[var(--surface-solid)] px-2.5 py-0.5 text-[11px] text-[var(--muted)]">
+                    {coolingStatus}
+                  </span>
+                  <Status value={cycleQc} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <Notice>Tanpa QR, pengesahan, atau paspor produk. Regrind belum memiliki lot, massa balik, atau validasi mutu; input bukan bukti kandungan daur ulang.</Notice>
+    </Panel><Panel title="Neraca batch" note={`SIMULASI · ${batch.id}`}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs text-[var(--muted)]">
+          SEC batch:{" "}
+          <strong className="text-[var(--foreground)]">
+            {!batchReady
+              ? "Belum dihitung (QC/massa belum lengkap)"
+              : `${fmt(summary.secKwhPerKg!, 2)} kWh/kg contoh`}
+          </strong>
+        </span>
+        <span className={`status-tag ${batchReady ? "status-good" : "status-warning"}`}>
+          {!batchQcPassed(batch.id)
+            ? "QC belum lolos"
+            : summary.goodMassKg === null
+              ? `${summary.missingGoodMassCount} siklus tanpa massa`
+              : `Yield ${fmt((summary.goodMassKg / Math.max(summary.inputKg, 1)) * 100, 0)}%`}
+        </span>
+      </div>
+      <div className="h-52 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart
+            data={[
+              {
+                name: "Bahan masuk",
+                value: Number(summary.inputKg.toFixed(1)),
+                unit: "kg",
+              },
+              {
+                name: "Massa baik",
+                value:
+                  batchQcPassed(batch.id) && summary.goodMassKg !== null
+                    ? Number(summary.goodMassKg.toFixed(1))
+                    : 0,
+                unit: "kg",
+              },
+              {
+                name: "Energi",
+                value: Number(summary.energyKwh.toFixed(1)),
+                unit: "kWh",
+              },
+              {
+                name: "Emisi demo",
+                value: Number(summary.demoEmissionsKg.toFixed(2)),
+                unit: "kg CO₂e",
+              },
+            ]}
+            layout="vertical"
+            margin={{ top: 4, right: 20, left: 10, bottom: 4 }}
+          >
+            <XAxis
+              type="number"
+              tick={{ fontSize: 11, fill: "var(--chart-tick)" }}
+              axisLine={false}
+              tickLine={false}
+            />
+            <YAxis
+              type="category"
+              dataKey="name"
+              width={92}
+              tick={{ fontSize: 11, fill: "var(--chart-tick)" }}
+              axisLine={false}
+              tickLine={false}
+            />
+            <Tooltip
+              formatter={(value, _name, item) => [
+                `${fmt(Number(value), item?.payload?.unit === "kg CO₂e" ? 2 : 1)} ${item?.payload?.unit ?? ""}`,
+                "Nilai",
+              ]}
+              contentStyle={{
+                background: "var(--surface-solid)",
+                border: "1px solid var(--line)",
+                borderRadius: "10px",
+                fontSize: "12px",
+              }}
+            />
+            <Bar dataKey="value" radius={[0, 8, 8, 0]} barSize={20}>
+              {[
+                "var(--track-fill)",
+                "var(--accent)",
+                "var(--amber)",
+                "var(--zone-cold-line)",
+              ].map((color, idx) => (
+                <Cell key={idx} fill={color} />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <Notice>Faktor asumsi {fmt(demoEmissionFactor.kgCo2ePerKwh)} kg CO₂e/kWh tanpa sumber wilayah atau periode. Bukan laporan resmi.</Notice>
+    </Panel></div>
     <div className="sim-work-grid"><Panel title="Lot bahan skenario" note="SIMULASI · asal bukan bukti rantai pasok"><Table headers={["Lot", "Polimer", "Asal skenario"]} rows={lotIds.map((id) => { const lot = materialLots.find((item) => item.id === id)!; return [lot.id, lot.polymer, lot.provenance]; })} /><Notice>Lot simulasi tidak terlacak secara fisik.</Notice></Panel><Bars title={`Energi per siklus ${batch.id}`} labels={batchCycles.map((item) => item.id)} values={batchCycles.map((item) => item.energyKwh)} unit="kWh" /></div>
     <Panel title="Rincian batch" note="SIMULASI · pilih siklus untuk rincian"><Table headers={["Siklus", "Input", "Massa baik", "Energi", "QC"]} rows={batchCycles.map((item) => [<button type="button" key={item.id} className="sim-text-button" onClick={() => { onCycleChange(item.id); onGo("production", "Siklus & QC"); }}>{item.id}</button>, `${fmt(inputKg(item.id))} kg`, !qcPassed(item.id) ? "QC belum lolos" : item.massKg === null ? "Tidak dicatat" : `${fmt(item.massKg)} kg`, `${fmt(item.energyKwh)} kWh`, <Status key={item.id} value={qc[item.id] ?? item.quality} />])} /></Panel></div>;
 
