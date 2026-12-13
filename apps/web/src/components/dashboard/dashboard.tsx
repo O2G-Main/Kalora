@@ -13,6 +13,9 @@ import { GatewayHealthCard } from "./p0/GatewayHealthCard";
 import { ContextGraphLineage } from "./p0/ContextGraphLineage";
 import { AuditLogVisualizer } from "./p0/AuditLogVisualizer";
 import { FeedstockBatchModal } from "./p0/FeedstockBatchModal";
+import { AiAdvisorPanel } from "./p0/AiAdvisorPanel";
+import { LoginScreen } from "@/components/auth/LoginScreen";
+import { logoutKalora, restoreSession, type AuthSession } from "@/lib/auth";
 
 type View = Section;
 type OutlineTransfer = { from: View; to: View; distance: number };
@@ -266,6 +269,8 @@ function PlatenDetail({ demo, data, coldestZone, hottest, delta, selected, onSel
 }
 
 export function Dashboard() {
+  const [session, setSession] = useState<AuthSession | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [view, setView] = useState<View>("overview");
   const [tab, setTab] = useState<string>(sections.overview.tabs[0]);
   const [mapMode, setMapMode] = useState<"2D" | "3D">("2D");
@@ -292,6 +297,18 @@ export function Dashboard() {
   useEffect(() => {
     const saved = window.localStorage.getItem("kalora-theme");
     document.documentElement.dataset.theme = saved === "dark" ? "dark" : "light";
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    restoreSession().then((restored) => {
+      if (!active) return;
+      setSession(restored);
+      setAuthReady(true);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   function toggleTheme() {
@@ -364,6 +381,18 @@ export function Dashboard() {
     }, 290);
   }
 
+  if (!authReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[var(--background)] text-[var(--muted)] text-sm">
+        Memeriksa sesi Kalora...
+      </div>
+    );
+  }
+
+  if (!session) {
+    return <LoginScreen onSuccess={(nextSession) => setSession(nextSession)} onToggleTheme={toggleTheme} />;
+  }
+
   return (
     <div className="dashboard-shell">
       <Sidebar view={view} tab={tab} onChange={navigate} onSub={(section, nextTab) => navigate(section, false, nextTab)} transfer={transfer} open={menuOpen} onClose={() => setMenuOpen(false)} />
@@ -381,6 +410,16 @@ export function Dashboard() {
               <span className="theme-dark-only"><Icon name="sun" size={18} /><span>Mode terang</span></span>
             </button>
             <span className="topbar-chip connection"><span className="connection-dot" />{demo ? `Gateway ${snapshot.gateway.status.toLowerCase()} · ${snapshot.gateway.deviceId}` : "Mesin belum terhubung"}</span>
+            <span className="topbar-chip" title={session.user.email}>
+              <strong>{session.user.name}</strong> · {session.user.role}
+            </span>
+            <button
+              type="button"
+              className="topbar-chip"
+              onClick={() => void logoutKalora().then(() => setSession(null))}
+            >
+              Keluar
+            </button>
           </div>
         </header>
         <main className="main-content" id="konten">
@@ -390,12 +429,32 @@ export function Dashboard() {
             {view === "analysis" && tab === "Peta suhu" && demo && <section id="peta-suhu" className="content-section"><div className="content-heading"><h1>Peta suhu · {activeCycle?.id ?? "KLR-025"}</h1><p>Cuplikan zona dari siklus contoh {activeCycle?.id ?? "KLR-025"}. Model 3D adalah konsep, bukan alat kendali.</p></div><div className="map-mode" role="group" aria-label="Tampilan peta suhu"><button type="button" className={mapMode === "2D" ? "active" : ""} aria-pressed={mapMode === "2D"} onClick={() => setMapMode("2D")}>2D</button><button type="button" className={mapMode === "3D" ? "active" : ""} aria-pressed={mapMode === "3D"} onClick={() => setMapMode("3D")}>3D</button></div>{mapMode === "2D" ? <PlatenDetail demo={demo} data={dataset} coldestZone={coldestZone} hottest={hottest} delta={delta} selected={selectedZone} onSelect={setSelectedZone} windZone={windZone} /> : <div className="platen-detail-grid scene-layout"><section className="panel"><div className="section-head"><div><h2>Model press 3D</h2><p>Konsep empat zona. Ukuran dan posisi sensor fisik belum divalidasi.</p></div></div><Platen3D temperatures={zones.map((zone) => zone.temperature)} series={readings} selected={selectedZone} onSelect={setSelectedZone} /></section><div className="scene-evidence"><section className="panel scene-readout"><div className="section-head"><div><h2>Zona {selectedZone}</h2><p>{zones[selectedZone - 1].position} · contoh sensor tepi</p></div></div><div className="zone-primary"><span>Suhu cuplikan akhir (S8)</span><strong>{t1(zones[selectedZone - 1].temperature)} °C</strong></div><div className="zone-readout"><span>Selisih pada cuplikan akhir</span><strong>{t1(hottest - zones[selectedZone - 1].temperature)} °C</strong></div><p className="feature-notice">Belum ada ukuran platen, posisi probe, atau pengukuran suhu inti. Gunakan tampilan ini hanya untuk menelusuri contoh.</p></section><ZoneSpreadChart demo={demo} selected={selectedZone} zones={zones} hottest={hottest} delta={delta} /></div></div>}</section>}
             {view === "telemetry" && <><TelemetryHeatmapGrid zones={snapshot.zones} zoneCount={snapshot.zoneCount} onZoneCountChange={setZoneCount} deltaTMax={snapshot.deltaTMax} phase={snapshot.phase} onPhaseChange={setMachinePhase} dwellSeconds={snapshot.dwellSeconds} targetDwellSeconds={snapshot.targetDwellSeconds} demo={demo} /><div className="sim-work-grid"><PowerMetricsChart phases={snapshot.powerPhases} history={snapshot.powerHistory} supplyMode={snapshot.supplyMode} onSupplyModeChange={setSupplyMode} totalPowerKw={snapshot.totalPowerKw} avgPowerFactor={snapshot.avgPowerFactor} cycleEnergyKwh={snapshot.cycleEnergyKwh} demo={demo} /><GatewayHealthCard gateway={snapshot.gateway} onSimulateStatus={simulateGatewayState} demo={demo} /></div></>}
             <Workspaces section={view} tab={tab} demo={demo} data={dataset} onGo={goTo} onCycleChange={setSelectedCycle} selectedCycle={selectedCycle} qc={qc} onQc={(id, outcome) => setQc((previous) => ({ ...previous, [id]: outcome }))} />
+            {view === "analysis" && tab === "Rekomendasi" && <AiAdvisorPanel snapshot={snapshot} demo={demo} />}
             {view === "production" && tab === "Batch & Bahan" && <section id="batch-lineage" className="content-section"><div className="content-heading"><h2>Batch aktif dari gateway</h2><p>SIMULASI · QR, kelembapan, regrind, lalu jejak konteks.</p></div><section className="overview-facts" aria-label="Batch aktif simulasi"><div><span>Batch aktif</span><strong>{snapshot.activeBatch.id}</strong></div><div><span>Komposisi</span><strong>{snapshot.activeBatch.hdpeRatio}% HDPE · {snapshot.activeBatch.ppRatio}% PP</strong></div><div><span>Kelembapan</span><strong>{snapshot.activeBatch.moisturePct}% · {snapshot.activeBatch.moistureStatus}</strong></div><div><span>Regrind</span><strong>{snapshot.activeBatch.regrindPct}%</strong></div></section><div className="feature-actions"><button type="button" className="feature-button" onClick={() => setQrOpen(true)}>Pindai QR batch</button><span className="feature-notice">QR dan paspor hanya pratinjau; belum diterbitkan.</span></div><ContextGraphLineage nodes={snapshot.lineage} demo={demo} /></section>}
-            {view === "settings" && <section id="audit-trail" className="content-section"><div className="content-heading"><h2>Jejak audit</h2><p>SIMULASI · perubahan tercatat per peran dan tenant.</p></div><AuditLogVisualizer logs={snapshot.auditLogs} demo={demo} /></section>}
+            {view === "settings" && (
+              <>
+                <section className="panel flex flex-col gap-3" aria-labelledby="active-session-title">
+                  <div className="section-head">
+                    <div>
+                      <h2 id="active-session-title">Sesi Pengguna Aktif</h2>
+                      <p>Identitas tercatat untuk aksi QC, pemindaian QR batch, dan audit trail.</p>
+                    </div>
+                    <span className="status-tag status-good">{session.mode === "BACKEND_API" ? "JWT Terverifikasi" : "Sesi Demo"}</span>
+                  </div>
+                  <section className="overview-facts" aria-label="Detail sesi aktif">
+                    <div><span>Nama</span><strong>{session.user.name}</strong></div>
+                    <div><span>Email</span><strong>{session.user.email}</strong></div>
+                    <div><span>Peran</span><strong>{session.user.role}</strong></div>
+                    <div><span>Tenant</span><strong>{session.user.tenantId}</strong></div>
+                  </section>
+                </section>
+                <section id="audit-trail" className="content-section"><div className="content-heading"><h2>Jejak audit</h2><p>SIMULASI · perubahan tercatat per peran dan tenant.</p></div><AuditLogVisualizer logs={snapshot.auditLogs} demo={demo} /></section>
+              </>
+            )}
           </div>}
         </main>
       </div>
-      <FeedstockBatchModal open={qrOpen} onClose={() => setQrOpen(false)} activeBatch={snapshot.activeBatch} onSaveBatch={(batch) => { registerBatch(batch); setQrOpen(false); }} />
+      <FeedstockBatchModal open={qrOpen} onClose={() => setQrOpen(false)} activeBatch={snapshot.activeBatch} onSaveBatch={(batch) => { registerBatch(batch, { name: session.user.name, role: session.user.role }); setQrOpen(false); }} />
     </div>
   );
 }

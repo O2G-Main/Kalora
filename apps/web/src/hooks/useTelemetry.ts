@@ -35,6 +35,7 @@ import {
   type DemoDataset,
   type ZonePeakTemps,
 } from "@/lib/telemetry-history";
+import { syncQrBatchToBackend } from "@/lib/kalora-api";
 
 const ZONE_POSITIONS_8 = [
   "Kiri atas depan",
@@ -662,8 +663,9 @@ export function useTelemetry({ demo, sseUrl = "/api/telemetry/stream" }: UseTele
     dispatch({ type: "gateway", status });
   }, []);
 
-  const registerBatch = useCallback((batch: FeedstockBatch) => {
+  const registerBatch = useCallback((batch: FeedstockBatch, actor?: { name: string; role: string }) => {
     dispatch({ type: "batch", batch });
+    void syncQrBatchToBackend(batch, actor);
   }, []);
 
   useEffect(() => {

@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
+const backendUrl = (process.env.KALORA_BACKEND_URL ?? "http://127.0.0.1:8080").replace(/\/+$/, "");
+
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
@@ -11,6 +12,18 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  async rewrites() {
+    return [
+      {
+        source: "/api/telemetry/stream",
+        destination: `${backendUrl}/api/v1/telemetry/stream`,
+      },
+      {
+        source: "/api/kalora/:path*",
+        destination: `${backendUrl}/api/v1/:path*`,
+      },
+    ];
   },
 };
 
