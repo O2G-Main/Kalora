@@ -28,6 +28,8 @@ export function AiAdvisorPanel({ snapshot, demo }: AiAdvisorPanelProps) {
 
   const activeGuidance = guidance ?? buildLocalFallbackGuidance(snapshot, persona);
   const live = isBackendLiveEnabled();
+  const mlPred = snapshot.mlPrediction;
+  const mlRiskPct = mlPred?.available ? Math.round(mlPred.anomalyRiskProb * 100) : null;
 
   async function handleAsk(nextPersona: AdvisorPersona) {
     setLoading(true);
@@ -99,6 +101,29 @@ export function AiAdvisorPanel({ snapshot, demo }: AiAdvisorPanelProps) {
             </li>
           ))}
         </ul>
+      </div>
+
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        <div className="rounded-[14px_3px_14px_3px] border border-[var(--line)] bg-[var(--surface-soft)] p-3">
+          <span className="text-[11px] text-[var(--muted)]">Skor Risiko Anomali ML</span>
+          <div className="mt-1 text-lg font-semibold tabular-nums">
+            {mlRiskPct !== null ? `${mlRiskPct}% (${mlPred?.predictedLabel})` : "Domain-A Ready"}
+          </div>
+        </div>
+        <div className="rounded-[14px_3px_14px_3px] border border-[var(--line)] bg-[var(--surface-soft)] p-3">
+          <span className="text-[11px] text-[var(--muted)]">Model Terlatih (Colab / Go)</span>
+          <div className="mt-1 text-xs font-semibold">
+            {mlPred?.available ? mlPred.modelVersion : "kalora-domain-a-mlp-colab-v1.1"}
+          </div>
+        </div>
+        <div className="rounded-[14px_3px_14px_3px] border border-[var(--line)] bg-[var(--surface-soft)] p-3">
+          <span className="text-[11px] text-[var(--muted)]">Validasi 5-Fold CV</span>
+          <div className="mt-1 text-xs font-semibold">
+            {mlPred?.available
+              ? `${Math.round(mlPred.cvAccuracy * 1000) / 10}% Acc · F1 ${Math.round(mlPred.cvMacroF1 * 1000) / 10}%`
+              : "Zenodo 96.1% · iGuzzini 93.8%"}
+          </div>
+        </div>
       </div>
 
       <form

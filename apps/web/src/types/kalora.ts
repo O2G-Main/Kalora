@@ -117,6 +117,18 @@ export interface AuditLogEntry {
   hash: string;
 }
 
+export interface TelemetryMLAssessment {
+  available: boolean;
+  modelVersion: string;
+  predictedLabel: string;
+  anomalyRiskProb: number;
+  confidence: number;
+  probabilities: Record<string, number>;
+  cvAccuracy: number;
+  cvMacroF1: number;
+  domainDisclaimer: string;
+}
+
 export interface TelemetrySnapshot {
   cycleId: string;
   machineId: string;
@@ -140,4 +152,5 @@ export interface TelemetrySnapshot {
   activeBatch: FeedstockBatch;
   lineage: ContextGraphNode[];
   auditLogs: AuditLogEntry[];
+  mlPrediction?: TelemetryMLAssessment;
 }
