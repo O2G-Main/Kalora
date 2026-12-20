@@ -59,6 +59,7 @@ export function PowerMetricsChart({
             <button
               type="button"
               onClick={() => onSupplyModeChange("3-PHASE-380V")}
+              disabled={!demo}
               className={supplyMode === "3-PHASE-380V" ? "active" : undefined}
             >
               3-Fasa 380V
@@ -66,6 +67,7 @@ export function PowerMetricsChart({
             <button
               type="button"
               onClick={() => onSupplyModeChange("1-PHASE-LAB")}
+              disabled={!demo}
               className={supplyMode === "1-PHASE-LAB" ? "active" : undefined}
             >
               1-Fasa Lab

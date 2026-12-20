@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import dynamic from "next/dynamic";
 import type { CSSProperties } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -16,6 +15,7 @@ import { FeedstockBatchModal } from "./p0/FeedstockBatchModal";
 import { AiAdvisorPanel } from "./p0/AiAdvisorPanel";
 import { LoginScreen } from "@/components/auth/LoginScreen";
 import { logoutKalora, restoreSession, type AuthSession } from "@/lib/auth";
+import { Brand, DashboardHeader, Icon } from "./dashboard-header";
 
 type View = Section;
 type OutlineTransfer = { from: View; to: View; distance: number };
@@ -49,27 +49,7 @@ const tabPurpose: Record<string, string> = {
 // Every sub-page starts at the top of its own content.
 const scrollFor = () => window.scrollTo({ top: 0, behavior: "instant" });
 
-const Platen3D = dynamic(() => import("./platen-3d").then((module) => module.Platen3D), { ssr: false, loading: () => <div className="chart-empty">Memuat model 3D...</div> });
-
-function Icon({ name, size = 19 }: { name: "overview" | "platen" | "arrow" | "menu" | "close" | "sun" | "moon" | "energy" | "signal" | "settings"; size?: number }) {
-  const paths = {
-    overview: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>,
-    platen: <><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M12 3v18M3 12h18" /></>,
-    arrow: <><path d="M5 12h14m-6-6 6 6-6 6" /></>,
-    menu: <path d="M4 7h16M4 12h16M4 17h16" />,
-    close: <path d="M5 5l14 14M19 5 5 19" />,
-    sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>,
-    moon: <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5 8.5 8.5 0 1 0 20.5 14.5Z" />,
-    energy: <><path d="m13 2-9 11h7l-1 9 10-12h-7l0-8Z" /></>,
-    signal: <><path d="M3 16h3.4l2.3-8 3.5 12 2.6-9.2 1.8 5.2H21" /></>,
-    settings: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2" /></>,
-  };
-  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
-}
-
-function Brand({ compact = false }: { compact?: boolean }) {
-  return <span className="brand"><Image src="/kalora-mark.svg" alt="" width={compact ? 32 : 38} height={compact ? 32 : 38} loading="eager" /><span className="brand-name">kalora<span className="brand-period">.</span></span></span>;
-}
+const Platen3D = dynamic(() => import("./press-model-3d").then((module) => module.PressModel3D), { ssr: false, loading: () => <div className="chart-empty">Memuat model 3D...</div> });
 
 function Sidebar({ view, tab, onChange, onSub, transfer, open, onClose }: {
   view: View; tab: string; onChange: (view: View, animate: boolean) => void; onSub: (section: View, tab: string) => void;
@@ -397,31 +377,7 @@ export function Dashboard() {
     <div className="dashboard-shell">
       <Sidebar view={view} tab={tab} onChange={navigate} onSub={(section, nextTab) => navigate(section, false, nextTab)} transfer={transfer} open={menuOpen} onClose={() => setMenuOpen(false)} />
       <div className="workspace">
-        <header className="topbar">
-          <button type="button" className="mobile-menu icon-button" aria-label="Buka navigasi" onClick={() => setMenuOpen(true)}><Icon name="menu" /></button>
-          <div className="topbar-brand"><Brand /></div>
-          <span className="topbar-page">{sections[view].label}</span>
-          <div className="topbar-right">
-            <button type="button" className="topbar-chip demo-toggle" title={demo ? "Sembunyikan contoh" : "Tampilkan contoh simulasi"} aria-label={demo ? "Sembunyikan data simulasi" : "Tampilkan data simulasi"} aria-pressed={demo} onClick={() => setDemo((value) => !value)}>
-              <span className={`chip-dot ${demo ? "chip-dot-demo" : ""}`} /><span className="demo-toggle-desktop">{demo ? "Simulasi aktif" : "Tanpa data"}</span><span className="demo-toggle-mobile">{demo ? "Demo" : "Coba demo"}</span>
-            </button>
-            <button type="button" className="topbar-chip theme-toggle" onClick={toggleTheme} aria-label="Ganti mode terang atau gelap">
-              <span className="theme-light-only"><Icon name="moon" size={18} /><span>Mode gelap</span></span>
-              <span className="theme-dark-only"><Icon name="sun" size={18} /><span>Mode terang</span></span>
-            </button>
-            <span className="topbar-chip connection"><span className="connection-dot" />{demo ? `Gateway ${snapshot.gateway.status.toLowerCase()} · ${snapshot.gateway.deviceId}` : "Mesin belum terhubung"}</span>
-            <span className="topbar-chip" title={session.user.email}>
-              <strong>{session.user.name}</strong> · {session.user.role}
-            </span>
-            <button
-              type="button"
-              className="topbar-chip"
-              onClick={() => void logoutKalora().then(() => setSession(null))}
-            >
-              Keluar
-            </button>
-          </div>
-        </header>
+        <DashboardHeader page={sections[view].label} demo={demo} connection={demo ? `Gateway ${snapshot.gateway.status.toLowerCase()} · ${snapshot.gateway.deviceId}` : "Mesin belum terhubung"} session={session} onOpenMenu={() => setMenuOpen(true)} onToggleDemo={() => { setQrOpen(false); setDemo((value) => !value); }} onToggleTheme={toggleTheme} onLogout={() => void logoutKalora().then(() => setSession(null))} />
         <main className="main-content" id="konten">
           {/* Sub-pages are titled by their own section heading, so the section label is not repeated here. */}
           {sections[view].tabs.length <= 1 && <div className="page-heading"><div><h1>{view === "overview" ? "Pusat kendali" : sections[view].label}</h1><p>{demo ? `Simulasi · ${tabPurpose[tab] ?? pagePurpose[view]}` : "Mesin belum terhubung. Aktifkan simulasi untuk melihat contoh alur dan data."}</p></div></div>}
@@ -430,7 +386,7 @@ export function Dashboard() {
             {view === "telemetry" && <><TelemetryHeatmapGrid zones={snapshot.zones} zoneCount={snapshot.zoneCount} onZoneCountChange={setZoneCount} deltaTMax={snapshot.deltaTMax} phase={snapshot.phase} onPhaseChange={setMachinePhase} dwellSeconds={snapshot.dwellSeconds} targetDwellSeconds={snapshot.targetDwellSeconds} demo={demo} /><div className="sim-work-grid"><PowerMetricsChart phases={snapshot.powerPhases} history={snapshot.powerHistory} supplyMode={snapshot.supplyMode} onSupplyModeChange={setSupplyMode} totalPowerKw={snapshot.totalPowerKw} avgPowerFactor={snapshot.avgPowerFactor} cycleEnergyKwh={snapshot.cycleEnergyKwh} demo={demo} /><GatewayHealthCard gateway={snapshot.gateway} onSimulateStatus={simulateGatewayState} demo={demo} /></div></>}
             <Workspaces section={view} tab={tab} demo={demo} data={dataset} onGo={goTo} onCycleChange={setSelectedCycle} selectedCycle={selectedCycle} qc={qc} onQc={(id, outcome) => setQc((previous) => ({ ...previous, [id]: outcome }))} />
             {view === "analysis" && tab === "Rekomendasi" && <AiAdvisorPanel snapshot={snapshot} demo={demo} />}
-            {view === "production" && tab === "Batch & Bahan" && <section id="batch-lineage" className="content-section"><div className="content-heading"><h2>Batch aktif dari gateway</h2><p>SIMULASI · QR, kelembapan, regrind, lalu jejak konteks.</p></div><section className="overview-facts" aria-label="Batch aktif simulasi"><div><span>Batch aktif</span><strong>{snapshot.activeBatch.id}</strong></div><div><span>Komposisi</span><strong>{snapshot.activeBatch.hdpeRatio}% HDPE · {snapshot.activeBatch.ppRatio}% PP</strong></div><div><span>Kelembapan</span><strong>{snapshot.activeBatch.moisturePct}% · {snapshot.activeBatch.moistureStatus}</strong></div><div><span>Regrind</span><strong>{snapshot.activeBatch.regrindPct}%</strong></div></section><div className="feature-actions"><button type="button" className="feature-button" onClick={() => setQrOpen(true)}>Pindai QR batch</button><span className="feature-notice">QR dan paspor hanya pratinjau; belum diterbitkan.</span></div><ContextGraphLineage nodes={snapshot.lineage} demo={demo} /></section>}
+            {view === "production" && tab === "Batch & Bahan" && demo && <section id="batch-lineage" className="content-section"><div className="content-heading"><h2>Batch aktif dari gateway</h2><p>SIMULASI · QR, kelembapan, regrind, lalu jejak konteks.</p></div><section className="overview-facts" aria-label="Batch aktif simulasi"><div><span>Batch aktif</span><strong>{snapshot.activeBatch.id}</strong></div><div><span>Komposisi</span><strong>{snapshot.activeBatch.hdpeRatio}% HDPE · {snapshot.activeBatch.ppRatio}% PP</strong></div><div><span>Kelembapan</span><strong>{snapshot.activeBatch.moisturePct}% · {snapshot.activeBatch.moistureStatus}</strong></div><div><span>Regrind</span><strong>{snapshot.activeBatch.regrindPct}%</strong></div></section><div className="feature-actions"><button type="button" className="feature-button" onClick={() => setQrOpen(true)}>Pindai QR batch</button><span className="feature-notice">QR dan paspor hanya pratinjau; belum diterbitkan.</span></div><ContextGraphLineage nodes={snapshot.lineage} demo={demo} /></section>}
             {view === "settings" && (
               <>
                 <section className="panel flex flex-col gap-3" aria-labelledby="active-session-title">
@@ -454,7 +410,7 @@ export function Dashboard() {
           </div>}
         </main>
       </div>
-      <FeedstockBatchModal open={qrOpen} onClose={() => setQrOpen(false)} activeBatch={snapshot.activeBatch} onSaveBatch={(batch) => { registerBatch(batch, { name: session.user.name, role: session.user.role }); setQrOpen(false); }} />
+      {demo && <FeedstockBatchModal open={qrOpen} onClose={() => setQrOpen(false)} activeBatch={snapshot.activeBatch} onSaveBatch={(batch) => { registerBatch(batch, { name: session.user.name, role: session.user.role }); setQrOpen(false); }} />}
     </div>
   );
 }

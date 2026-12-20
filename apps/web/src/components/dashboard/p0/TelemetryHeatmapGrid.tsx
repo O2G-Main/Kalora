@@ -86,7 +86,11 @@ export function TelemetryHeatmapGrid({
     100,
     Math.round((dwellSeconds / Math.max(targetDwellSeconds, 1)) * 100)
   );
-  const phaseMeta = PHASE_META[phase];
+  const phaseMeta = demo ? PHASE_META[phase] : {
+    label: "Tanpa data fase",
+    desc: "Aktifkan simulasi untuk mencoba perpindahan fase contoh.",
+    toneClass: "status-neutral",
+  };
 
   return (
     <section className="panel flex flex-col gap-5" aria-labelledby="p0-heatmap-title">
@@ -105,6 +109,7 @@ export function TelemetryHeatmapGrid({
             <button
               type="button"
               onClick={() => onZoneCountChange(4)}
+              disabled={!demo}
               className={zoneCount === 4 ? "active" : undefined}
             >
               4 Zona
@@ -112,6 +117,7 @@ export function TelemetryHeatmapGrid({
             <button
               type="button"
               onClick={() => onZoneCountChange(8)}
+              disabled={!demo}
               className={zoneCount === 8 ? "active" : undefined}
             >
               8 Zona
@@ -151,7 +157,8 @@ export function TelemetryHeatmapGrid({
                   key={item}
                   type="button"
                   onClick={() => onPhaseChange(item)}
-                  className={phase === item ? "active" : undefined}
+                  disabled={!demo}
+                  className={demo && phase === item ? "active" : undefined}
                 >
                   <IconComp className="h-3 w-3" />
                   {item}

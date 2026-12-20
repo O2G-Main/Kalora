@@ -648,25 +648,30 @@ export function useTelemetry({ demo, sseUrl = "/api/telemetry/stream" }: UseTele
   const tickRef = useRef(0);
 
   const setZoneCount = useCallback((count: 4 | 8) => {
+    if (!demo) return;
     dispatch({ type: "zone-count", count });
-  }, []);
+  }, [demo]);
 
   const setSupplyMode = useCallback((mode: SupplyMode) => {
+    if (!demo) return;
     dispatch({ type: "supply-mode", mode });
-  }, []);
+  }, [demo]);
 
   const setMachinePhase = useCallback((phase: MachinePhase) => {
+    if (!demo) return;
     dispatch({ type: "phase", phase });
-  }, []);
+  }, [demo]);
 
   const simulateGatewayState = useCallback((status: GatewayConnectionStatus) => {
+    if (!demo) return;
     dispatch({ type: "gateway", status });
-  }, []);
+  }, [demo]);
 
   const registerBatch = useCallback((batch: FeedstockBatch, actor?: { name: string; role: string }) => {
+    if (!demo) return;
     dispatch({ type: "batch", batch });
     void syncQrBatchToBackend(batch, actor);
-  }, []);
+  }, [demo]);
 
   useEffect(() => {
     if (!demo) {
